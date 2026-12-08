@@ -17,8 +17,8 @@ def payload(updated_unix=NOW - 60, bitaxe8_step="COOLING", noct_step="REDUCED"):
     return {
         "site": "office", "controller": "PiMiner-Bridge", "updated_unix": updated_unix,
         "miners": [
-            {"name": "Bitaxe8", "asic_temp": 70.0, "step": bitaxe8_step, "steps_total": 3, "control": "thermal"},
-            {"name": "NQaxe", "asic_temp": 64.75, "step": "REDUCED", "steps_total": 2, "control": "thermal"},
+            {"name": "Bitaxe8", "asic_temp": 70.0, "vr_temp": 61.5, "frequency": 500, "step": bitaxe8_step, "steps_total": 3, "control": "thermal"},
+            {"name": "NQaxe", "asic_temp": 64.75, "vr_temp": None, "step": "REDUCED", "steps_total": 2, "control": "thermal"},
             {"name": "NOctaxe", "asic_temp": 58.9, "step": noct_step, "control": "monitor"},
         ],
     }
@@ -82,12 +82,31 @@ class OfficeStatusTests(unittest.TestCase):
         self.assertEqual(fleet["NOctaxe"]["office"]["thermal_status"], "STABLE")  # monitor
         self.assertEqual(fleet["Bitaxe8"]["office"]["note"], "Remote · Office Pi")
         self.assertEqual(fleet["Bitaxe8"]["office"]["asic_temp"], 70.0)
+        self.assertEqual(fleet["Bitaxe8"]["office"]["freq"], 500.0)
+        self.assertIsNone(fleet["NQaxe"]["office"]["freq"])
+        self.assertEqual(fleet["Bitaxe8"]["office"]["vr_temp"], 61.5)
+        self.assertIsNone(fleet["NQaxe"]["office"]["vr_temp"])    # null
+        self.assertIsNone(fleet["NOctaxe"]["office"]["vr_temp"])  # missing
         self.assertFalse(fleet["Bitaxe8"]["office"]["stale"])
 
     def test_step_mapping(self):
         for step, label in (("BASE", "STABLE"), ("COOLING", "COOLING"),
                             ("REDUCED", "COOLING"), ("MAX COOLING", "MAX COOLING")):
             self.assertEqual(office_status.office_thermal({"step": step, "control": "thermal"}), label)
+
+    def test_vr_temp_is_display_only(self):
+        for control, step in (("thermal", "BASE"), ("monitor", "BASE"), ("thermal", "COOLING")):
+            cool = office_status.office_thermal({"step": step, "control": control, "vr_temp": 40.0})
+            hot = office_status.office_thermal({"step": step, "control": control, "vr_temp": 120.0})
+            self.assertEqual(cool, hot)
+        client = self.client(payload())
+        client.fetch_once()
+        rows = fleet_rows()
+        before = {row["name"]: row.get("vr_temp") for row in rows}
+        fleet = {row["name"]: row for row in apply_office_status(rows, client.state())}
+        for name, value in before.items():
+            self.assertEqual(fleet[name].get("vr_temp"), value)
+        self.assertEqual(office_status._vr_temp({"vr_temp": -1}), None)
 
     def test_display_only_fields_untouched(self):
         client = self.client(payload())

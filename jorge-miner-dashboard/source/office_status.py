@@ -173,6 +173,12 @@ class OfficeStatusClient:
         }
 
 
+def _vr_temp(entry):
+    """Display-only VR temp; null, missing or negative means not reported."""
+    value = _finite((entry or {}).get("vr_temp"))
+    return value if value is not None and value >= 0 else None
+
+
 def office_thermal(entry):
     """Map one Office Pi miner entry to the dashboard's thermal label."""
     if str(entry.get("control") or "").lower() == "monitor":
@@ -208,6 +214,8 @@ def apply_office_status(fleet, state):
             note = "Remote · Office Pi"
         item["office"] = {
             "asic_temp": _finite((entry or {}).get("asic_temp")),
+            "freq": _finite((entry or {}).get("frequency")),
+            "vr_temp": _vr_temp(entry),  # display only; thermal uses step/asic_temp
             "thermal_status": thermal,
             "stale": stale,
             "age_minutes": age_min,

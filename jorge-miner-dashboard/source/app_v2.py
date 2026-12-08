@@ -62,7 +62,7 @@ DGB_RECOVERY_INTERVAL = 30
 DGB_RECOVERY_COOLDOWN = 300
 DGB_RECOVERY_LAST_ATTEMPT = {}
 DGB_RECOVERY_COMPLETED = set()
-APP_VERSION = os.environ.get("APP_VERSION", "1.2.34")
+APP_VERSION = os.environ.get("APP_VERSION", "1.2.35")
 BTC_BLOCKS_DB = Path(
     os.environ.get("PUBLIC_POOL_DB_PATH", "/public-pool/public-pool.sqlite")
 )

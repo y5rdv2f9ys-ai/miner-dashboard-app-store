@@ -152,8 +152,12 @@ function renderMinerDashboard(data) {
             <div class="fleet-miner">${escapeHtml(miner.name)}${secondary ? `<small>${escapeHtml(secondary)}</small>` : ''}</div>
             <div class="fleet-hash"><b>${hash}</b><small> TH/s</small></div>
             <div class="fleet-asic">${asic}</div>
-            <div class="fleet-vr">${remoteTelemetry || miner.vr_temp === -1 ? '—' : metricValue(miner.vr_temp, 1, '°')}</div>
-            <div class="fleet-mhz">${remoteTelemetry ? '—' : metricValue(miner.freq, 0)}</div>
+            <div class="fleet-vr">${office
+                ? `<span class="${office.stale ? 'is-stale' : ''}">${metricValue(office.vr_temp, 1, '°')}</span>`
+                : (remoteTelemetry || miner.vr_temp === -1 ? '—' : metricValue(miner.vr_temp, 1, '°'))}</div>
+            <div class="fleet-mhz">${office
+                ? `<span class="${office.stale ? 'is-stale' : ''}">${metricValue(office.freq, 0)}</span>`
+                : (remoteTelemetry ? '—' : metricValue(miner.freq, 0))}</div>
             <div class="fleet-thermal ${escapeHtml(thermalStatus.replaceAll(' ', '-'))}">${escapeHtml(thermalStatus)}</div>`;
         grid.appendChild(row);
     });
@@ -301,6 +305,12 @@ async function loadPerformance() {
     sortMiners(data.performance || []).forEach(perf => {
         const now = nowMap[perf.name] || {};
         const remoteTelemetry = now.telemetry_source === 'BRAIINS';
+        const office = now.office || null;
+        const staleCls = office && office.stale ? ' class="is-stale"' : '';
+        const mhzCell = office ? `<td${staleCls}>${metricValue(office.freq, 0)}</td>`
+            : `<td>${remoteTelemetry ? '—' : metricValue(now.freq, 0)}</td>`;
+        const tempCell = office ? `<td${staleCls}>${metricValue(office.asic_temp, 1)}/${metricValue(office.vr_temp, 1)}°</td>`
+            : `<td>${remoteTelemetry ? '—/—' : `${metricValue(now.temp, 1)}/${numeric(now.vr_temp) !== null && Number(now.vr_temp) >= 0 ? metricValue(now.vr_temp, 1) : '—'}°`}</td>`;
         const nowTH = numeric(perf.th_now) ?? numeric(now.th);
         let cls = '';
         if (numeric(perf.th_60m) > 0 && nowTH !== null) {
@@ -311,10 +321,10 @@ async function loadPerformance() {
         row.innerHTML = `
             <td>${escapeHtml(perf.name.replace('Bitaxe', 'BAxe'))}</td>
             <td class="${cls}"><b>${metricValue(nowTH, 2)}</b></td>
-            <td>${remoteTelemetry ? '—' : metricValue(now.freq, 0)}</td>
+            ${mhzCell}
             <td>${fmt(perf.th_60m, 2, '')}</td><td>${fmt(perf.th_12h, 2, '')}</td>
             <td>${fmt(perf.th_24h, 2, '')}</td>
-            <td>${remoteTelemetry ? '—/—' : `${metricValue(now.temp, 1)}/${numeric(now.vr_temp) !== null && Number(now.vr_temp) >= 0 ? metricValue(now.vr_temp, 1) : '—'}°`}</td>`;
+            ${tempCell}`;
         rows.appendChild(row);
     });
 
