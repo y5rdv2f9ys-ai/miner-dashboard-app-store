@@ -133,20 +133,25 @@ function renderMinerDashboard(data) {
         const offsite = miner.location_scope === 'OFF-SITE';
         const remoteTelemetry = miner.telemetry_source === 'BRAIINS';
         const management = miner.management || (offsite ? 'UNMANAGED' : 'MANAGED');
-        const unmanaged = management === 'UNMANAGED';
-        const thermalStatus = unmanaged ? 'UNMANAGED' : (miner.thermal_status || miner.status || '—');
+        const office = miner.office || null;
+        const unmanaged = management === 'UNMANAGED' && !office;
+        const thermalStatus = office ? office.thermal_status
+            : (unmanaged ? 'UNMANAGED' : (miner.thermal_status || miner.status || '—'));
         const hash = metricValue(miner.th, 2);
         const inactive = !miner.online;
-        const secondary = offsite
+        const secondary = office ? office.note : (offsite
             ? (inactive ? 'Remote · inactive' : 'Remote · active')
-            : '';
+            : '');
+        const asic = office
+            ? `<span class="${office.stale ? 'is-stale' : ''}">${metricValue(office.asic_temp, 1, '°')}</span>`
+            : (remoteTelemetry ? '—' : metricValue(miner.temp, 1, '°'));
         const row = document.createElement('div');
-        row.className = `live-fleet-row ${offsite ? 'is-offsite' : 'is-local'} ${inactive ? 'is-inactive' : ''} ${unmanaged ? 'is-unmanaged' : ''}`;
+        row.className = `live-fleet-row ${offsite ? 'is-offsite' : 'is-local'} ${inactive ? 'is-inactive' : ''} ${unmanaged ? 'is-unmanaged' : ''} ${office ? 'is-office-pi' : ''}`;
         row.innerHTML = `
             <div class="fleet-state"><span class="state-dot ${inactive ? 'is-offline' : 'is-online'}" title="${inactive ? 'Inactive' : 'Active'}">●</span></div>
             <div class="fleet-miner">${escapeHtml(miner.name)}${secondary ? `<small>${escapeHtml(secondary)}</small>` : ''}</div>
             <div class="fleet-hash"><b>${hash}</b><small> TH/s</small></div>
-            <div class="fleet-asic">${remoteTelemetry ? '—' : metricValue(miner.temp, 1, '°')}</div>
+            <div class="fleet-asic">${asic}</div>
             <div class="fleet-vr">${remoteTelemetry || miner.vr_temp === -1 ? '—' : metricValue(miner.vr_temp, 1, '°')}</div>
             <div class="fleet-mhz">${remoteTelemetry ? '—' : metricValue(miner.freq, 0)}</div>
             <div class="fleet-thermal ${escapeHtml(thermalStatus.replaceAll(' ', '-'))}">${escapeHtml(thermalStatus)}</div>`;

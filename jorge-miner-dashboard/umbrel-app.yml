@@ -2,7 +2,7 @@ manifestVersion: 1
 id: jorge-miner-dashboard
 category: bitcoin
 name: Jorge Miner Dashboard
-version: "1.2.33"
+version: "1.2.34"
 tagline: Monitor and manage your Bitcoin mining fleet
 icon: https://raw.githubusercontent.com/y5rdv2f9ys-ai/miner-dashboard-app-store/main/jorge-miner-dashboard/dashboard-icon.png
 description: >-
@@ -25,5 +25,7 @@ torOnly: false
 submitter: Jorge
 submission: https://github.com/y5rdv2f9ys-ai/miner-dashboard-app-store
 releaseNotes: >-
-  Allows the Mining page to scroll vertically when its content exceeds the viewport.
-  Preserves the existing card layout and DGB recovery spacing.
+  Shows the office miners (Bitaxe8, NQaxe, NOctaxe) with live ASIC temperature and
+  thermal state reported by the Office Pi, read-only from a private GitHub feed.
+  Data older than 15 minutes is shown as STALE. The home thermal loop never
+  controls the office miners. The image is now pinned to its release version.

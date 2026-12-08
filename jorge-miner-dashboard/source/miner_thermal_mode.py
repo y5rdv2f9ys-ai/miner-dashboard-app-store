@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from miner_api import apply_settings, normalized_stats
 from miner_telemetry import get_hashrate_th, get_reject_pct
+from office_status import OFFICE_MINERS
 from thermal_locks import active_lock_for, load_locks, lock_reason
 
 APP_DIR = Path(__file__).resolve().parent
@@ -48,7 +49,13 @@ def load_miners():
     with CONFIG_PATH.open("r") as f:
         return json.load(f)
 
+# Office miners are controlled by the office Pi; this loop must never command them.
+OFFICE_PI_MINERS = {name.casefold() for name in OFFICE_MINERS}
+
+
 def thermal_eligible(miner):
+    if str(miner.get("name") or "").strip().casefold() in OFFICE_PI_MINERS:
+        return False
     return str(miner.get("telemetry_source") or "LOCAL_API").upper() == "LOCAL_API" and miner.get("enabled", True)
 
 

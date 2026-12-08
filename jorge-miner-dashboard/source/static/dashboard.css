@@ -152,6 +152,8 @@ h1 {
 .fleet-thermal.COOLING { color: #fb923c; }
 .fleet-thermal.MAX-COOLING { color: #ef4444; }
 .fleet-thermal.UNMANAGED { color: #cbd5e1; }
+.fleet-thermal.STALE { color: #6b7280; }
+.fleet-asic .is-stale { color: #6b7280; }
 
 @media (max-width: 720px) {
     .live-fleet-head,

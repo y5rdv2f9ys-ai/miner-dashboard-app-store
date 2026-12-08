@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 from discord_alerts import DiscordAlertManager
 from miner_api import get_system_info, normalized_stats
+from office_status import OfficeStatusClient, apply_office_status
 
 APP_DIR = Path(__file__).resolve().parent
 APP_START_TIME = time.time()
@@ -55,12 +56,13 @@ MANUAL_RESET_PATH = DATA_DIR / "manual_reset_marker"
 THERMAL_HEARTBEAT_PATH = DATA_DIR / "thermal_heartbeat"
 DGB_RECOVERY_SETTINGS_PATH = DATA_DIR / "dgb_recovery_settings.json"
 DGB_RECOVERY_TOKEN_PATH = DATA_DIR / ".dgb_recovery_bridge_token"
+OFFICE_STATUS = OfficeStatusClient(DATA_DIR)
 DGB_RECOVERY_BRIDGE_URL = "http://127.0.0.1:5058"
 DGB_RECOVERY_INTERVAL = 30
 DGB_RECOVERY_COOLDOWN = 300
 DGB_RECOVERY_LAST_ATTEMPT = {}
 DGB_RECOVERY_COMPLETED = set()
-APP_VERSION = os.environ.get("APP_VERSION", "1.2.31")
+APP_VERSION = os.environ.get("APP_VERSION", "1.2.34")
 BTC_BLOCKS_DB = Path(
     os.environ.get("PUBLIC_POOL_DB_PATH", "/public-pool/public-pool.sqlite")
 )
@@ -896,6 +898,7 @@ def application_diagnostics(snapshot=None):
             "history_bytes": file_metadata(HISTORY_PATH)["size_bytes"],
             "thermal_log_bytes": file_metadata(LOG_PATH)["size_bytes"],
         },
+        "office_status": OFFICE_STATUS.diagnostics(),
     }
 
 def normalize_fleet(local_miners, braiins):
@@ -1673,6 +1676,7 @@ def collect_dashboard_snapshot():
     solopool = fetch_solopool_stats()
     braiins = fetch_braiins_stats()
     fleet = normalize_fleet(results, braiins)
+    apply_office_status(fleet, OFFICE_STATUS.state())
 
     with STATE_LOCK:
         record_history(fleet)
@@ -2447,5 +2451,6 @@ if __name__ == "__main__":
     startup_discovery()
     threading.Thread(target=collector_loop, name="miner-collector", daemon=True).start()
     threading.Thread(target=dgb_recovery_loop, name="dgb-recovery", daemon=True).start()
+    OFFICE_STATUS.start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     server.serve_forever()

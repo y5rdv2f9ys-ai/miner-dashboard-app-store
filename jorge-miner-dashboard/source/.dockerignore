@@ -1,3 +1,7 @@
 __pycache__/
 *.pyc
 test_*.py
+
+# Secrets: never bake token files into the image
+*token*
+.*token*
