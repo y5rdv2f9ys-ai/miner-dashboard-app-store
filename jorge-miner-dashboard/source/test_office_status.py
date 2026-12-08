@@ -17,9 +17,9 @@ def payload(updated_unix=NOW - 60, bitaxe8_step="COOLING", noct_step="REDUCED"):
     return {
         "site": "office", "controller": "PiMiner-Bridge", "updated_unix": updated_unix,
         "miners": [
-            {"name": "Bitaxe8", "asic_temp": 70.0, "vr_temp": 61.5, "frequency": 500, "step": bitaxe8_step, "steps_total": 3, "control": "thermal"},
+            {"name": "Bitaxe8", "online": True, "hashrate_th": 0.971, "asic_temp": 70.0, "vr_temp": 61.5, "frequency": 500, "step": bitaxe8_step, "steps_total": 3, "control": "thermal"},
             {"name": "NQaxe", "asic_temp": 64.75, "vr_temp": None, "step": "REDUCED", "steps_total": 2, "control": "thermal"},
-            {"name": "NOctaxe", "asic_temp": 58.9, "step": noct_step, "control": "monitor"},
+            {"name": "NOctaxe", "online": False, "hashrate_th": 0, "asic_temp": 58.9, "step": noct_step, "control": "monitor"},
         ],
     }
 
@@ -47,7 +47,7 @@ class FakeOpener:
 def fleet_rows():
     rows = [{"name": name, "location_scope": "OFF-SITE", "telemetry_source": "BRAIINS",
              "management": "UNMANAGED", "thermal_status": "UNMANAGED", "online": True,
-             "th": 1.0, "temp": None} for name in ("Bitaxe8", "NQaxe", "NOctaxe")]
+             "th": 1.0, "hash_rate_60m_th": 0.9, "temp": None} for name in ("Bitaxe8", "NQaxe", "NOctaxe")]
     rows.append({"name": "Bitaxe1", "location_scope": "LOCAL", "telemetry_source": "LOCAL_API",
                  "management": "MANAGED", "thermal_status": "STABLE", "th": 1.1, "temp": 60.0})
     return rows
@@ -108,11 +108,39 @@ class OfficeStatusTests(unittest.TestCase):
             self.assertEqual(fleet[name].get("vr_temp"), value)
         self.assertEqual(office_status._vr_temp({"vr_temp": -1}), None)
 
-    def test_display_only_fields_untouched(self):
+    def test_fresh_hashrate_replaces_pool_th(self):
         client = self.client(payload())
         client.fetch_once()
         fleet = {row["name"]: row for row in apply_office_status(fleet_rows(), client.state())}
-        self.assertEqual(fleet["Bitaxe8"]["th"], 1.0)
+        self.assertEqual(fleet["Bitaxe8"]["th"], 0.971)
+        self.assertEqual(fleet["Bitaxe8"]["th_source"], "OFFICE_PI")
+        self.assertTrue(fleet["Bitaxe8"]["online"])
+        self.assertEqual(fleet["Bitaxe8"]["status"], "OFF-SITE")
+        self.assertFalse(fleet["Bitaxe8"]["office"]["th_stale"])
+        # Office Pi says offline / 0 TH: inactive even if the pool still shows shares.
+        self.assertEqual(fleet["NOctaxe"]["th"], 0.0)
+        self.assertFalse(fleet["NOctaxe"]["online"])
+        self.assertEqual(fleet["NOctaxe"]["status"], "OFF-SITE INACTIVE")
+        # No hashrate_th in the feed: fall back to the Braiins 60m average.
+        self.assertEqual(fleet["NQaxe"]["th"], 0.9)
+        self.assertEqual(fleet["NQaxe"]["th_source"], "BRAIINS_60M")
+        self.assertTrue(fleet["NQaxe"]["office"]["th_stale"])
+        self.assertEqual(fleet["Bitaxe1"]["th"], 1.1)
+        self.assertNotIn("th_source", fleet["Bitaxe1"])
+
+    def test_stale_data_falls_back_to_pool_60m(self):
+        client = self.client(payload(updated_unix=NOW - 16 * 60))
+        client.fetch_once()
+        row = apply_office_status(fleet_rows(), client.state())[0]
+        self.assertEqual(row["th"], 0.9)
+        self.assertEqual(row["th_source"], "BRAIINS_60M")
+        self.assertTrue(row["office"]["th_stale"])
+        self.assertTrue(row["online"])  # stale: keep pool-derived online state
+
+    def test_temps_left_for_thermal_and_alerts(self):
+        client = self.client(payload())
+        client.fetch_once()
+        fleet = {row["name"]: row for row in apply_office_status(fleet_rows(), client.state())}
         self.assertIsNone(fleet["Bitaxe8"]["temp"])
         self.assertNotIn("office", fleet["Bitaxe1"])
         self.assertEqual(fleet["Bitaxe1"]["thermal_status"], "STABLE")

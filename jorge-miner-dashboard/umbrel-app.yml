@@ -2,7 +2,7 @@ manifestVersion: 1
 id: jorge-miner-dashboard
 category: bitcoin
 name: Jorge Miner Dashboard
-version: "1.2.35"
+version: "1.2.36"
 tagline: Monitor and manage your Bitcoin mining fleet
 icon: https://raw.githubusercontent.com/y5rdv2f9ys-ai/miner-dashboard-app-store/main/jorge-miner-dashboard/dashboard-icon.png
 description: >-
@@ -25,7 +25,8 @@ torOnly: false
 submitter: Jorge
 submission: https://github.com/y5rdv2f9ys-ai/miner-dashboard-app-store
 releaseNotes: >-
-  The office miners (Bitaxe8, NQaxe, NOctaxe) now show frequency (MHz) and VR
-  temperature from the Office Pi on the Live Fleet and Performance pages, next to
-  their ASIC temperature. VR temperature is display only; thermal control still
-  uses ASIC temperature. Stale Office Pi data is shown in gray.
+  The office miners (Bitaxe8, NQaxe, NOctaxe) now take their hashrate (TH/s) from
+  the Office Pi, the same kind of device-reported number the home miners get from
+  their own API, on every page: Live Fleet, Performance, Strategy and page 3.
+  If the Office Pi data is stale, TH falls back to the Braiins 60-minute average
+  and is shown in gray.

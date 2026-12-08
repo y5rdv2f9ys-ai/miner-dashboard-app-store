@@ -150,7 +150,7 @@ function renderMinerDashboard(data) {
         row.innerHTML = `
             <div class="fleet-state"><span class="state-dot ${inactive ? 'is-offline' : 'is-online'}" title="${inactive ? 'Inactive' : 'Active'}">●</span></div>
             <div class="fleet-miner">${escapeHtml(miner.name)}${secondary ? `<small>${escapeHtml(secondary)}</small>` : ''}</div>
-            <div class="fleet-hash"><b>${hash}</b><small> TH/s</small></div>
+            <div class="fleet-hash"><b class="${office && office.th_stale ? 'is-stale' : ''}">${hash}</b><small> TH/s</small></div>
             <div class="fleet-asic">${asic}</div>
             <div class="fleet-vr">${office
                 ? `<span class="${office.stale ? 'is-stale' : ''}">${metricValue(office.vr_temp, 1, '°')}</span>`
@@ -202,8 +202,10 @@ function renderStrategy(data) {
     const dgbHistoricBest = Math.max(...dgbMiners.map(m => m.best_diff || 0), 0);
     const braiins = data.braiins || {};
     const solo = data.solopool || {};
+    // Fleet workers show device-reported TH; pool-only workers keep the pool's 5m value.
+    const workerTH = worker => Number(worker.th_device ?? worker.hash_rate_5m_th ?? 0);
     const activeBraiinsWorkers = (data.braiins_workers || []).filter(
-        worker => worker.hash_rate_5m_th > 0 || worker.hash_rate_60m_th > 0
+        worker => workerTH(worker) > 0 || worker.hash_rate_5m_th > 0 || worker.hash_rate_60m_th > 0
     );
     const btcSessionBest = Math.max(...btcMiners.map(m => m.best_session_diff || 0), 0);
     const btcHistoricBest = Math.max(...btcMiners.map(m => m.best_diff || 0), 0);
@@ -265,13 +267,13 @@ function renderStrategy(data) {
     setText('braiins60m', `${Number(braiins.hash_rate_60m_th || 0).toFixed(2)} TH`);
 
     const workerList = el('braiinsWorkerList');
-    const workers = activeBraiinsWorkers.sort((a, b) => b.hash_rate_5m_th - a.hash_rate_5m_th);
-    const maxWorkerTH = Math.max(...workers.map(worker => worker.hash_rate_5m_th), 1);
+    const workers = activeBraiinsWorkers.sort((a, b) => workerTH(b) - workerTH(a));
+    const maxWorkerTH = Math.max(...workers.map(workerTH), 1);
     workerList.innerHTML = workers.length ? workers.map(worker => `
         <div class="braiins-worker">
             <span>${escapeHtml(worker.name)}</span>
-            <div><i style="width:${Math.max(3, (worker.hash_rate_5m_th / maxWorkerTH) * 100)}%"></i></div>
-            <b>${worker.hash_rate_5m_th.toFixed(2)} TH</b>
+            <div><i style="width:${Math.max(3, (workerTH(worker) / maxWorkerTH) * 100)}%"></i></div>
+            <b>${workerTH(worker).toFixed(2)} TH</b>
             <small>${escapeHtml(worker.scope)} · ${escapeHtml(String(worker.state || 'unknown').toUpperCase())}</small>
         </div>`).join('') : 'Braiins API unavailable or no workers';
 }
@@ -320,7 +322,7 @@ async function loadPerformance() {
         const row = document.createElement('tr');
         row.innerHTML = `
             <td>${escapeHtml(perf.name.replace('Bitaxe', 'BAxe'))}</td>
-            <td class="${cls}"><b>${metricValue(nowTH, 2)}</b></td>
+            <td class="${cls}"><b class="${office && office.th_stale ? 'is-stale' : ''}">${metricValue(nowTH, 2)}</b></td>
             ${mhzCell}
             <td>${fmt(perf.th_60m, 2, '')}</td><td>${fmt(perf.th_12h, 2, '')}</td>
             <td>${fmt(perf.th_24h, 2, '')}</td>

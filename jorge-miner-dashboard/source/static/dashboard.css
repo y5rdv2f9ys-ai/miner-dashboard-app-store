@@ -153,7 +153,7 @@ h1 {
 .fleet-thermal.MAX-COOLING { color: #ef4444; }
 .fleet-thermal.UNMANAGED { color: #cbd5e1; }
 .fleet-thermal.STALE { color: #6b7280; }
-.fleet-asic .is-stale, .fleet-vr .is-stale, .fleet-mhz .is-stale, #perfRows td.is-stale { color: #6b7280; }
+.fleet-hash .is-stale, .fleet-asic .is-stale, .fleet-vr .is-stale, .fleet-mhz .is-stale, #perfRows td.is-stale, #perfRows b.is-stale { color: #6b7280; }
 
 @media (max-width: 720px) {
     .live-fleet-head,

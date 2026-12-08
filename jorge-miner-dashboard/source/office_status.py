@@ -186,11 +186,37 @@ def office_thermal(entry):
     return STEP_TO_THERMAL.get(str(entry.get("step") or "").strip().upper(), "—")
 
 
-def apply_office_status(fleet, state):
-    """Decorate the three off-site rows with Office Pi data. Display only.
+def _apply_hashrate(item, entry, stale):
+    """Use the miner-reported Office Pi hashrate as the row's TH.
 
-    Only adds an "office" sub-dict; temp/th/status fields used by history,
-    alerts and the home thermal loop are left untouched.
+    Fresh data: th/online/status come from the Office Pi, the same kind of
+    device-reported number home miners get from their local API.
+    Stale or missing: fall back to the Braiins 60m pool average (the 5m pool
+    value is too noisy for small miners).
+    """
+    hashrate = None if stale else _finite((entry or {}).get("hashrate_th"))
+    if hashrate is not None and hashrate >= 0:
+        online = (entry or {}).get("online") is not False and hashrate > 0
+        item["th"] = hashrate
+        item["th_source"] = "OFFICE_PI"
+        item["online"] = online
+        status = "OFF-SITE" if online else "OFF-SITE INACTIVE"
+        item["status"] = status
+        item["status_class"] = status.replace(" ", "-")
+        return False
+    pool_60m = _finite(item.get("hash_rate_60m_th"))
+    if pool_60m is not None:
+        item["th"] = pool_60m
+    item["th_source"] = "BRAIINS_60M"
+    return True
+
+
+def apply_office_status(fleet, state):
+    """Decorate the three off-site rows with Office Pi data.
+
+    Sets th/online/status from the Office Pi hashrate (see _apply_hashrate)
+    and adds an "office" sub-dict for display. temp/vr_temp used by alerts and
+    the home thermal loop are left untouched.
     """
     data = state.get("data") or {}
     by_name = {
@@ -212,7 +238,9 @@ def apply_office_status(fleet, state):
         else:
             thermal = office_thermal(entry)
             note = "Remote · Office Pi"
+        th_stale = _apply_hashrate(item, entry, stale)
         item["office"] = {
+            "th_stale": th_stale,
             "asic_temp": _finite((entry or {}).get("asic_temp")),
             "freq": _finite((entry or {}).get("frequency")),
             "vr_temp": _vr_temp(entry),  # display only; thermal uses step/asic_temp

@@ -62,7 +62,7 @@ DGB_RECOVERY_INTERVAL = 30
 DGB_RECOVERY_COOLDOWN = 300
 DGB_RECOVERY_LAST_ATTEMPT = {}
 DGB_RECOVERY_COMPLETED = set()
-APP_VERSION = os.environ.get("APP_VERSION", "1.2.35")
+APP_VERSION = os.environ.get("APP_VERSION", "1.2.36")
 BTC_BLOCKS_DB = Path(
     os.environ.get("PUBLIC_POOL_DB_PATH", "/public-pool/public-pool.sqlite")
 )
@@ -1021,13 +1021,15 @@ def normalized_braiins_workers(fleet, braiins=None):
             continue
         workers.append({"name": miner.get("worker_name") or miner.get("name", ""),
                         "miner_name": miner.get("name", ""), "scope": miner.get("location_scope", "LOCAL"),
-                        "membership": "FLEET", **worker})
+                        "membership": "FLEET", **worker,
+                        # Device-reported TH (local API or Office Pi), shown instead of the pool's 5m.
+                        "th_device": miner.get("th") if miner.get("online") else 0.0})
     claimed = {str(worker.get("name", "")).casefold() for worker in workers}
     for worker in (braiins or {}).get("workers", []) or []:
         name = str(worker.get("name", "")).strip()
         if name and name.casefold() not in claimed:
             workers.append({"name": name, "scope": "POOL-ONLY", "membership": "UNADOPTED", **worker})
-    workers.sort(key=lambda worker: float(worker.get("hash_rate_5m_th", 0) or 0), reverse=True)
+    workers.sort(key=lambda worker: float(worker.get("th_device", worker.get("hash_rate_5m_th", 0)) or 0), reverse=True)
     return workers
 
 def recent_thermal_events(limit=100, max_bytes=65536):
@@ -1482,11 +1484,26 @@ def append_offsite_performance(performance, snapshot=None):
         name = str(miner.get("name", ""))
         if miner.get("telemetry_source") != "BRAIINS" or not name:
             continue
+        if miner.get("th_source") == "OFFICE_PI":
+            # Device-reported TH: windows come from the history CSV like home miners.
+            for row in rows:
+                if row.get("name") == name:
+                    row.update({"location_scope": miner.get("location_scope", "LOCAL"),
+                                "telemetry_source": "BRAIINS", "th_now": miner.get("th")})
+                    break
+            else:
+                rows.append({"name": name, "location_scope": miner.get("location_scope", "LOCAL"),
+                             "telemetry_source": "BRAIINS", "th_now": miner.get("th"),
+                             "th_60m": None, "th_12h": None, "th_24h": None,
+                             "temp_60m": None, "temp_12h": None, "temp_24h": None})
+                names.add(name)
+            continue
         remote = {
             "name": name,
             "location_scope": miner.get("location_scope", "LOCAL"),
             "telemetry_source": "BRAIINS",
-            "th_now": miner.get("hash_rate_5m_th"),
+            # Stale Office Pi rows already carry the Braiins 60m fallback in "th".
+            "th_now": miner.get("th") if miner.get("th_source") else miner.get("hash_rate_5m_th"),
             "th_60m": miner.get("hash_rate_60m_th"),
             "th_12h": None,
             "th_24h": miner.get("hash_rate_24h_th"),
