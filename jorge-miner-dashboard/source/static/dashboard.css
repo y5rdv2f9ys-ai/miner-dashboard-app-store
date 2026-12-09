@@ -3855,3 +3855,14 @@ svg {
 }
 .pool-miners .is-idle { color: #64748b; text-decoration: line-through; }
 .allocation-legend { flex-wrap: wrap; justify-content: flex-start; column-gap: 12px; }
+
+/* Discord setup (1.2.40) */
+.discord-status {
+    color: #aaa;
+    font-size: 12px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+.discord-status.yellow-text { color: #fbbf24; }
+.action-status { white-space: normal; overflow-wrap: anywhere; }
+.dashboard-page .dashboard-actions { flex-shrink: 0; }

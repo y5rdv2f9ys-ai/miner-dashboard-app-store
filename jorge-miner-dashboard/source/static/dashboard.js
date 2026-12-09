@@ -351,8 +351,48 @@ async function resetAllRunsLogs() {
     location.reload();
 }
 
+async function loadDiscordStatus() {
+    const status = el('discordStatus');
+    const button = el('discordWebhookButton');
+    if (!status) return;
+    try {
+        const response = await fetch('/api/discord/status', {cache: 'no-store'});
+        const data = await response.json();
+        const last = data.last;
+        let text = !data.configured ? 'Discord alerts: not set up'
+            : !data.enabled ? 'Discord alerts: turned off'
+            : 'Discord alerts: on';
+        if (data.configured && last) {
+            const when = new Date(last.at * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+            text += last.ok ? ` · last sent ${when}` : ` · last send FAILED ${when}`;
+        }
+        status.textContent = text;
+        status.className = `discord-status ${!data.configured || (last && !last.ok) ? 'yellow-text' : ''}`;
+        if (button) button.textContent = data.configured ? 'Change Webhook' : 'Set Webhook';
+    } catch (error) {
+        status.textContent = 'Discord alerts --';
+    }
+}
+
+async function setDiscordWebhook() {
+    const url = prompt('Paste the Discord webhook URL (Server Settings → Integrations → Webhooks → Copy Webhook URL).\nLeave empty and press OK to remove it.');
+    if (url === null) return;
+    const status = el('discordTestStatus');
+    try {
+        const response = await fetch('/api/discord/webhook', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url: url.trim()}),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.ok) throw new Error(data.error || 'Could not save the webhook');
+        if (status) status.textContent = data.configured ? 'Saved. Press Send Discord Test.' : 'Webhook removed';
+    } catch (error) {
+        alert(error.message);
+    }
+    loadDiscordStatus();
+}
+
 async function sendDiscordTest() {
-    const button = document.querySelector('.discord-test-btn');
+    const button = el('discordTestButton');
     const status = el('discordTestStatus');
     if (button) button.disabled = true;
     if (status) status.textContent = 'Sending...';
@@ -365,8 +405,9 @@ async function sendDiscordTest() {
         }
         if (status) status.textContent = 'Sent';
     } catch (error) {
-        if (status) status.textContent = 'Failed';
+        if (status) status.textContent = `Failed: ${error.message}`;
     } finally {
+        loadDiscordStatus();
         if (button) button.disabled = false;
         setTimeout(() => {
             if (status) status.textContent = '';
@@ -463,4 +504,6 @@ async function loadLogDays() {
 loadData().catch(error => console.error('Dashboard refresh failed:', error));
 loadDgbRecoverySetting();
 loadLogDays();
+loadDiscordStatus();
+setInterval(loadDiscordStatus, 60000);
 setInterval(() => loadData().catch(error => console.error('Dashboard refresh failed:', error)), 10000);

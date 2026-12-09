@@ -55,7 +55,9 @@
         </span>
     </div>
     <div class="dashboard-actions">
-        <button class="discord-test-btn" type="button" onclick="sendDiscordTest()">Send Discord Test</button>
+        <span class="discord-status" id="discordStatus">Discord alerts --</span>
+        <button class="discord-test-btn" id="discordWebhookButton" type="button" onclick="setDiscordWebhook()">Set Webhook</button>
+        <button class="discord-test-btn" id="discordTestButton" type="button" onclick="sendDiscordTest()">Send Discord Test</button>
         <span class="action-status" id="discordTestStatus"></span>
     </div>
     <div class="swipe-hint">Swipe left for Performance</div>

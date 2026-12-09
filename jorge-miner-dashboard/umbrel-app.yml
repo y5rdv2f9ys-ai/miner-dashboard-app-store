@@ -2,7 +2,7 @@ manifestVersion: 1
 id: jorge-miner-dashboard
 category: bitcoin
 name: Jorge Miner Dashboard
-version: "1.2.39"
+version: "1.2.40"
 tagline: Monitor and manage your Bitcoin mining fleet
 icon: https://raw.githubusercontent.com/y5rdv2f9ys-ai/miner-dashboard-app-store/main/jorge-miner-dashboard/dashboard-icon.png
 description: >-
@@ -25,9 +25,9 @@ torOnly: false
 submitter: Jorge
 submission: https://github.com/y5rdv2f9ys-ai/miner-dashboard-app-store
 releaseNotes: >-
-  Pools are now detected automatically from what each miner reports (pool
-  server, fallback state and payout coin), instead of the pool typed in by
-  hand. The Mining page shows every pool actually in use, including
-  unMineable and LetsMine, with correct hashrate shares and solo odds. The
-  Miners page shows each miner's detected pool, warns when it differs from
-  the saved pool, and can remember an unrecognized pool server by name.
+  Discord alerts can now be set up from the dashboard (Set Webhook), and the
+  dashboard shows whether alerts are on and whether the last one was sent.
+  Offline alerts now cover every miner, including the office miners, and new
+  alerts report pool changes, fallback pools and stale Office Pi data. The
+  Miners page no longer offers to adopt Braiins workers that are already
+  your miners or have been idle for a day.

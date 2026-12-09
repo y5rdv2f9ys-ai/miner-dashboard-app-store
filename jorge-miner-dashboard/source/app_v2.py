@@ -70,7 +70,7 @@ DGB_RECOVERY_INTERVAL = 30
 DGB_RECOVERY_COOLDOWN = 300
 DGB_RECOVERY_LAST_ATTEMPT = {}
 DGB_RECOVERY_COMPLETED = set()
-APP_VERSION = os.environ.get("APP_VERSION", "1.2.39")
+APP_VERSION = os.environ.get("APP_VERSION", "1.2.40")
 BTC_BLOCKS_DB = Path(
     os.environ.get("PUBLIC_POOL_DB_PATH", "/public-pool/public-pool.sqlite")
 )
@@ -599,18 +599,40 @@ def validate_miner_identity(data, existing_name=None):
         "identity": clean_identity,
     }
 
+def available_braiins_workers(miners, workers, live_rows):
+    """Braiins workers worth offering for adoption.
+
+    A worker is already known when its name matches any configured miner's
+    name or worker name, or the worker a miner reports in its stratum login.
+    Workers with no hashrate in the last 24 hours are left out.
+    """
+    known = set()
+    for miner in miners:
+        for value in (miner.get("name"), miner.get("worker_name")):
+            if str(value or "").strip():
+                known.add(str(value).strip().casefold())
+        detected = (live_rows.get(miner.get("name")) or {}).get("pool_detected") or {}
+        if isinstance(detected, dict) and str(detected.get("worker") or "").strip():
+            known.add(str(detected["worker"]).strip().casefold())
+
+    def active(worker):
+        return any(float(worker.get(key) or 0) > 0
+                   for key in ("hash_rate_5m_th", "hash_rate_60m_th", "hash_rate_24h_th"))
+
+    return [worker for worker in workers
+            if str(worker.get("name", "")).strip()
+            and str(worker.get("name", "")).strip().casefold() not in known
+            and active(worker)]
+
+
 def miner_management_payload():
     with CONFIG_LOCK:
         miners = [configured_miner(miner) for miner in load_miners()]
     pending = filter_configured_pending_discovery(load_pending_discovery(), miners)
     braiins = fetch_braiins_stats()
-    adopted = {miner["worker_name"].casefold() for miner in miners
-               if miner.get("telemetry_source") == "BRAIINS" or miner.get("pool") == "Braiins"}
-    available = [worker for worker in (braiins or {}).get("workers", []) or []
-                 if str(worker.get("name", "")).strip().casefold() not in adopted]
-
     snapshot = get_dashboard_snapshot() or {}
     live = {row.get("name"): row for row in snapshot.get("miners", []) or []}
+    available = available_braiins_workers(miners, (braiins or {}).get("workers", []) or [], live)
 
     def detection(name):
         row = live.get(name) or {}
@@ -1074,6 +1096,7 @@ def application_diagnostics(snapshot=None):
             "log_days": len(MINER_LOG.files()),
         },
         "office_status": OFFICE_STATUS.diagnostics(),
+        "discord": ALERT_MANAGER.status(),
     }
 
 def normalize_fleet(local_miners, braiins):
@@ -1924,6 +1947,19 @@ def build_odds(miners, runs):
     return out
 
 
+def alert_rows(fleet):
+    """Fleet rows for Discord alerts, with how far each off-site reading can be trusted."""
+    rows = []
+    for miner in fleet:
+        row = dict(miner)
+        if miner.get("telemetry_source") != "LOCAL_API":
+            office_fresh = (miner.get("office") or {}).get("stale") is False
+            row["alert_unknown"] = not office_fresh and "braiins_worker" not in miner
+            row["alert_low_hash"] = office_fresh
+        rows.append(row)
+    return rows
+
+
 def collect_dashboard_snapshot():
     miners = load_miners()
     results = collect_miners(miners)
@@ -1938,7 +1974,7 @@ def collect_dashboard_snapshot():
         record_history(fleet)
         active_runs = update_pool_runs(fleet)
 
-    ALERT_MANAGER.process([m for m in fleet if m.get("telemetry_source") == "LOCAL_API"], solopool.get("blocks", []))
+    ALERT_MANAGER.process(alert_rows(fleet), solopool.get("blocks", []), OFFICE_STATUS.diagnostics())
     solo_names = {"Umbrel Solo", "BCH SoloPool", "DGB SHA-256d"}
     solo_names.update(row["pool"] for row in fleet if row.get("pool_kind") == "solo")
     solo_pools = {name: solo_pool_summary(fleet, name) for name in sorted(solo_names)}
@@ -2319,6 +2355,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/miner-management/update",
                 "/api/miner-management/delete",
                 "/api/pool-aliases",
+                "/api/discord/webhook",
             )
             if self.path in protected_paths and not self.is_same_origin():
                 self.send_response(403)
@@ -2414,6 +2451,26 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {"ok": False, "error": str(error)})
                     return
                 self.send_json(200, {"ok": True, "alias": alias})
+                return
+
+            if self.path == "/api/discord/webhook":
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 4096:
+                    self.send_json(400, {"ok": False, "error": "Invalid request size"})
+                    return
+                try:
+                    data = json.loads(self.rfile.read(length).decode("utf-8"))
+                    ALERT_MANAGER.set_webhook(data.get("url") if isinstance(data, dict) else None)
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    self.send_json(400, {"ok": False, "error": "Invalid JSON body"})
+                    return
+                except ValueError as error:
+                    self.send_json(400, {"ok": False, "error": str(error)})
+                    return
+                except OSError:
+                    self.send_json(500, {"ok": False, "error": "Could not save the webhook"})
+                    return
+                self.send_json(200, {"ok": True, **ALERT_MANAGER.status()})
                 return
 
             if self.path.startswith("/api/miner-management/"):
@@ -2513,7 +2570,8 @@ class Handler(BaseHTTPRequestHandler):
                         502,
                         {
                             "ok": False,
-                            "error": "Discord test alert could not be sent",
+                            "error": (ALERT_MANAGER.last_result or {}).get("error")
+                            or "Discord test alert could not be sent",
                         },
                     )
                 return
@@ -2604,6 +2662,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.path == "/api/dgb-recovery":
             self.send_json(200, {"enabled": dgb_recovery_enabled()})
+            return
+
+        if self.path == "/api/discord/status":
+            self.send_json(200, ALERT_MANAGER.status())
             return
 
         parsed = urlparse(self.path)
