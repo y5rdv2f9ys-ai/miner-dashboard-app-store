@@ -2,7 +2,7 @@ manifestVersion: 1
 id: jorge-miner-dashboard
 category: bitcoin
 name: Jorge Miner Dashboard
-version: "1.2.38"
+version: "1.2.39"
 tagline: Monitor and manage your Bitcoin mining fleet
 icon: https://raw.githubusercontent.com/y5rdv2f9ys-ai/miner-dashboard-app-store/main/jorge-miner-dashboard/dashboard-icon.png
 description: >-
@@ -25,10 +25,9 @@ torOnly: false
 submitter: Jorge
 submission: https://github.com/y5rdv2f9ys-ai/miner-dashboard-app-store
 releaseNotes: >-
-  The miner log is now kept as one file per day and files older than 7 days
-  are deleted automatically. Every line has a timestamp, home miner lines show
-  the pool each miner reports, and the office miners (Bitaxe8, NQaxe, NOctaxe)
-  are logged from the Office Pi with their Braiins pool hashrate. Download one
-  day or all 7 days from the dashboard. On first start, the old single log is
-  trimmed to its last 7 days. Also fixes the Thermal column being cut off on
-  large phones and folded foldables (431-540 px wide).
+  Pools are now detected automatically from what each miner reports (pool
+  server, fallback state and payout coin), instead of the pool typed in by
+  hand. The Mining page shows every pool actually in use, including
+  unMineable and LetsMine, with correct hashrate shares and solo odds. The
+  Miners page shows each miner's detected pool, warns when it differs from
+  the saved pool, and can remember an unrecognized pool server by name.

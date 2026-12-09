@@ -6,6 +6,9 @@ const pendingPanel = document.getElementById('pendingPanel');
 const pendingList = document.getElementById('pendingList');
 const braiinsPanel = document.getElementById('braiinsPanel');
 const braiinsList = document.getElementById('braiinsList');
+let POOL_OPTIONS = [
+    {name: 'Braiins'}, {name: 'Umbrel Solo'}, {name: 'BCH SoloPool'}, {name: 'DGB SHA-256d'},
+];
 
 function escapeHtml(value) {
     return String(value ?? '')
@@ -54,16 +57,48 @@ function capabilityFields(miner = {}) {
             <option value="LOCAL_API" ${selected(source, 'LOCAL_API')}>Local miner API</option>
             <option value="BRAIINS" ${selected(source, 'BRAIINS')}>Braiins worker</option>
         </select></label>
-        <label>Pool<select name="pool" required>
-            <option value="" ${selected(miner.pool || '', '')}>Choose pool…</option>
-            <option value="Braiins" ${selected(miner.pool, 'Braiins')}>Braiins</option>
-            <option value="Umbrel Solo" ${selected(miner.pool, 'Umbrel Solo')}>BTC Solo</option>
-            <option value="BCH SoloPool" ${selected(miner.pool, 'BCH SoloPool')}>BCH Solo</option>
-            <option value="DGB SHA-256d" ${selected(miner.pool, 'DGB SHA-256d')}>DGB SHA-256d</option>
-        </select></label>
+        <label>Pool<select name="pool">${poolOptions(miner.pool || '')}</select></label>
         <label class="braiins-field" ${source === 'BRAIINS' ? '' : 'hidden'}>Braiins worker name
             <input name="worker_name" type="text" maxlength="48" value="${escapeHtml(miner.worker_name || miner.name || '')}">
         </label>`;
+}
+
+function poolOptions(current) {
+    const names = POOL_OPTIONS.map(option => option.name);
+    if (current && !names.includes(current)) names.push(current);
+    return `<option value="" ${selected(current, '')}>Automatic (what the miner reports)</option>` +
+        names.map(name => `<option value="${escapeHtml(name)}" ${selected(current, name)}>${escapeHtml(name)}</option>`).join('');
+}
+
+function detectedPoolPanel(miner) {
+    const detected = miner.pool_detected;
+    if (!detected) {
+        return miner.telemetry_source === 'BRAIINS' ? ''
+            : '<div class="pool-detect muted">Pool not detected yet (miner offline or not reporting).</div>';
+    }
+    const server = detected.host ? `${detected.host}:${detected.port ?? ''}` : 'Braiins worker activity';
+    const sourceNote = miner.pool_source === 'MINER_LAST_SEEN' ? ' · last seen (miner offline)' : '';
+    const fallback = detected.fallback ? ' · <b class="warn">ON FALLBACK POOL</b>' : '';
+    let action = '';
+    if (!detected.known && detected.host) {
+        action = `
+            <div class="pool-alias">
+                <span>Unrecognized server. Remember it as</span>
+                <select class="alias-pool">${POOL_OPTIONS.map(o => `<option value="${escapeHtml(o.name)}">${escapeHtml(o.name)}</option>`).join('')}</select>
+                <button type="button" class="alias-button" data-host="${escapeHtml(detected.host)}" data-port="${escapeHtml(detected.port ?? '')}">Remember</button>
+            </div>`;
+    } else if (miner.pool_mismatch) {
+        action = `
+            <div class="pool-mismatch"><span>⚠ Saved pool is <b>${escapeHtml(miner.pool || 'Automatic')}</b>, but the miner reports <b>${escapeHtml(detected.name)}</b>.</span>
+                <button type="button" class="use-detected-button" data-pool="${escapeHtml(detected.name)}">Use detected pool</button>
+            </div>`;
+    }
+    return `
+        <div class="pool-detect">
+            Detected pool: <b>${escapeHtml(detected.name)}</b>${detected.coin ? ' · ' + escapeHtml(detected.coin) : ''}
+            <span class="muted">· ${escapeHtml(server)}${detected.worker ? ' · worker ' + escapeHtml(detected.worker) : ''}${sourceNote}</span>${fallback}
+            ${action}
+        </div>`;
 }
 
 function updateCapabilities(form) {
@@ -131,12 +166,14 @@ function renderMiner(miner) {
             <div>
                 <h2>${escapeHtml(miner.name)}</h2>
                 <div class="miner-meta">${escapeHtml(locationLabel)} · ${escapeHtml(sourceLabel)} · ${escapeHtml(endpointLabel)}</div>
+                <div class="miner-meta">Pool ${escapeHtml(miner.pool_effective || miner.pool || '—')}${miner.pool_mismatch ? ' <span class="badge-warn">⚠ differs from saved</span>' : ''}</div>
             </div>
             <div class="thermal-state">Thermal ${miner.enabled ? 'enabled' : 'disabled'}</div>
         </button>
         <form class="miner-form">
             <input type="hidden" name="original_name" value="${escapeHtml(miner.name)}">
             <input type="hidden" name="identity_json" value="${escapeHtml(JSON.stringify(miner.identity || {}))}">
+            ${detectedPoolPanel(miner)}
             <div class="settings-grid">
                 ${textInput('name', 'Miner name', miner.name, 'maxlength="48" required')}
                 <div class="local-api-field">${textInput('ip', 'IP address', miner.ip, 'inputmode="decimal"')}</div>
@@ -157,6 +194,15 @@ function renderMiner(miner) {
     });
 
     card.querySelector('form').addEventListener('submit', saveMiner);
+    const useDetected = card.querySelector('.use-detected-button');
+    if (useDetected) useDetected.addEventListener('click', () => {
+        const form = card.querySelector('form');
+        form.elements.pool.value = useDetected.dataset.pool;
+        showMessage(`Pool set to ${useDetected.dataset.pool} for ${miner.name}. Press Save Miner to keep it.`, 'success');
+    });
+    const aliasButton = card.querySelector('.alias-button');
+    if (aliasButton) aliasButton.addEventListener('click', () => rememberServer(
+        aliasButton.dataset.host, aliasButton.dataset.port, card.querySelector('.alias-pool').value));
     bindCapabilities(card.querySelector('form'));
     card.querySelector('.delete-button').addEventListener('click', () => deleteMiner(miner.name));
     return card;
@@ -289,6 +335,17 @@ async function saveMiner(event) {
     }
 }
 
+async function rememberServer(host, port, pool) {
+    if (!confirm(`Remember ${host}:${port} as ${pool}? Every miner using this server will show as ${pool}.`)) return;
+    try {
+        await postJson('/api/pool-aliases', {host, port: Number(port), pool});
+        showMessage(`${host}:${port} will show as ${pool}. It updates within a few seconds.`, 'success');
+        setTimeout(loadMiners, 12000);
+    } catch (error) {
+        showMessage(error.message, 'error');
+    }
+}
+
 async function deleteMiner(name) {
     if (!confirm(`Delete ${name}?`)) return;
 
@@ -307,6 +364,11 @@ async function loadMiners() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || `Load failed (${response.status})`);
         list.innerHTML = '';
+        if (Array.isArray(data.pool_options) && data.pool_options.length) {
+            POOL_OPTIONS = data.pool_options;
+            const current = addForm.elements.pool.value;
+            addForm.elements.pool.innerHTML = poolOptions(current);
+        }
         renderPending(data.pending || []);
         renderBraiinsWorkers(data.available_braiins_workers || []);
         data.miners.forEach(miner => list.appendChild(renderMiner(miner)));

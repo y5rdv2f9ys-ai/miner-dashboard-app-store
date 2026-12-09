@@ -58,13 +58,16 @@ class WebFleetTests(unittest.TestCase):
         script = (self.static / "dashboard.js").read_text()
         self.assertIn(".status.OFF-SITE", css)
         self.assertIn(".status.OFF-SITE-INACTIVE", css)
-        for prefix in ("btc", "bch", "dgb"):
-            self.assertIn(f'id="{prefix}SoloMiners"', html)
-            self.assertNotIn(f'id="{prefix}SoloMinerList"', html)
+        # Pool cards are built from the detected pool list; DGB keeps a fixed card.
+        self.assertIn('id="poolCards"', html)
+        self.assertIn('id="allocationBar"', html)
+        self.assertIn('id="dgbSoloMiners"', html)
+        self.assertNotIn('id="btcSoloMiners"', html)
         self.assertNotIn('id="braiinsToday"', html)
         self.assertNotIn('id="braiinsBalance"', html)
         self.assertIn('id="braiinsWorkerList"', html)
-        self.assertIn("renderSoloAssignment", script)
+        self.assertIn("function poolCard(", script)
+        self.assertIn("data.pools", script)
         self.assertIn("data.braiins_workers", script)
         self.assertNotIn("braiins.workers || []", script)
 

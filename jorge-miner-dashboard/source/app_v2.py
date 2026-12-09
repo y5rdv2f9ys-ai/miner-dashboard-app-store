@@ -22,6 +22,7 @@ from discord_alerts import DiscordAlertManager
 from miner_api import get_system_info, normalized_stats
 from miner_log import DailyLog, parse_line_time
 from office_status import OfficeStatusClient, apply_office_status
+from pool_detection import PROFILES, detect_pool
 
 APP_DIR = Path(__file__).resolve().parent
 APP_START_TIME = time.time()
@@ -34,6 +35,10 @@ FREQUENCY_TOLERANCE_MHZ = int(os.environ.get("THERMAL_FREQUENCY_TOLERANCE_MHZ", 
 TZ = ZoneInfo("America/Tegucigalpa")
 MINER_LOG = DailyLog(DATA_DIR, TZ)
 BRAIINS_WORKERS_CACHE_PATH = DATA_DIR / "braiins_workers_cache.json"
+POOL_ALIASES_PATH = DATA_DIR / "pool_aliases.json"
+POOL_ALIASES = {}
+LAST_DETECTED_POOL = {}
+DETECTED_POOL_MAX_AGE = 24 * 60 * 60
 HISTORY_PATH = DATA_DIR / "history_v2.csv"
 HISTORY_INTERVAL = 60
 HISTORY_RETENTION = 7 * 24 * 60 * 60
@@ -65,7 +70,7 @@ DGB_RECOVERY_INTERVAL = 30
 DGB_RECOVERY_COOLDOWN = 300
 DGB_RECOVERY_LAST_ATTEMPT = {}
 DGB_RECOVERY_COMPLETED = set()
-APP_VERSION = os.environ.get("APP_VERSION", "1.2.38")
+APP_VERSION = os.environ.get("APP_VERSION", "1.2.39")
 BTC_BLOCKS_DB = Path(
     os.environ.get("PUBLIC_POOL_DB_PATH", "/public-pool/public-pool.sqlite")
 )
@@ -503,7 +508,8 @@ DEFAULT_THERMAL_SETTINGS = {
 
 LOCATION_SCOPES = ("LOCAL", "OFF-SITE")
 TELEMETRY_SOURCES = ("LOCAL_API", "BRAIINS")
-POOL_COINS = {"Braiins": "BTC", "Umbrel Solo": "BTC", "BCH SoloPool": "BCH", "DGB SHA-256d": "DGB"}
+POOL_COINS = {name: coin or "" for name, (_, coin) in PROFILES.items()}
+POOL_KINDS = {name: kind for name, (kind, _) in PROFILES.items()}
 
 def configured_miner(miner):
     """Return a backward-compatible configured identity without mutating disk."""
@@ -543,9 +549,9 @@ def validate_miner_identity(data, existing_name=None):
         raise ValueError("Telemetry source must be LOCAL_API or BRAIINS")
 
     pool = str(data.get("pool") or "").strip()
-    if pool not in POOL_COINS:
-        raise ValueError("Pool must be Braiins, Umbrel Solo, BCH SoloPool, or DGB SHA-256d")
-    coin = POOL_COINS[pool]
+    if pool and pool not in POOL_COINS:
+        raise ValueError("Pool must be one of: " + ", ".join(POOL_COINS) + " (or blank for automatic)")
+    coin = POOL_COINS.get(pool, "")
 
     miner_type = str(data.get("type") or "").strip().lower()
     ip = str(data.get("ip") or "").strip()
@@ -603,8 +609,23 @@ def miner_management_payload():
     available = [worker for worker in (braiins or {}).get("workers", []) or []
                  if str(worker.get("name", "")).strip().casefold() not in adopted]
 
+    snapshot = get_dashboard_snapshot() or {}
+    live = {row.get("name"): row for row in snapshot.get("miners", []) or []}
+
+    def detection(name):
+        row = live.get(name) or {}
+        detected = row.get("pool_detected") if isinstance(row.get("pool_detected"), dict) else None
+        return {
+            "pool_detected": detected,
+            "pool_effective": row.get("pool"),
+            "pool_source": row.get("pool_source"),
+            "pool_mismatch": bool(row.get("pool_mismatch")),
+        }
+
     return {
         "pending": pending,
+        "pool_options": [{"name": name, "kind": kind, "coin": coin or ""}
+                         for name, (kind, coin) in PROFILES.items()],
         "miners": [
             {
                 "name": miner.get("name", ""),
@@ -617,6 +638,7 @@ def miner_management_payload():
                 "location_scope": miner["location_scope"],
                 "telemetry_source": miner["telemetry_source"],
                 "worker_name": miner["worker_name"],
+                **detection(miner.get("name", "")),
             }
             for miner in miners
         ],
@@ -843,7 +865,156 @@ def thermal_settings_payload():
         })
     return {"miners": miners, "check_interval_seconds": 60}
 
+def load_pool_aliases():
+    """User-named pool servers: {"host:port": "Pool name"} -> {(host, port): name}."""
+    try:
+        raw = json.loads(POOL_ALIASES_PATH.read_text())
+    except (OSError, ValueError):
+        return {}
+    aliases = {}
+    for key, name in (raw.items() if isinstance(raw, dict) else []):
+        host, _, port = str(key).rpartition(":")
+        if name in PROFILES and host:
+            try:
+                aliases[(host.lower(), int(port))] = name
+            except ValueError:
+                continue
+    return aliases
+
+def save_pool_alias(data):
+    if not isinstance(data, dict):
+        raise ValueError("Pool alias must be a JSON object")
+    host = str(data.get("host") or "").strip().lower()
+    pool = str(data.get("pool") or "").strip()
+    try:
+        port = int(data.get("port"))
+    except (TypeError, ValueError):
+        raise ValueError("Port is required")
+    if not re.fullmatch(r"[a-z0-9.-]{1,253}", host):
+        raise ValueError("Host is invalid")
+    if not 0 < port < 65536:
+        raise ValueError("Port is invalid")
+    with CONFIG_LOCK:
+        try:
+            raw = json.loads(POOL_ALIASES_PATH.read_text())
+            raw = raw if isinstance(raw, dict) else {}
+        except (OSError, ValueError):
+            raw = {}
+        key = f"{host}:{port}"
+        if pool:
+            if pool not in PROFILES:
+                raise ValueError("Unknown pool name")
+            raw[key] = pool
+        else:
+            raw.pop(key, None)
+        write_json_file(POOL_ALIASES_PATH, raw)
+    COLLECTOR_WAKE.set()
+    return {"host": host, "port": port, "pool": pool}
+
+def apply_pool_detection(fleet, now=None):
+    """Set each row's effective pool from what the miner reports.
+
+    Order: the miner's own stratum report; the last report seen in the past
+    24h (miner offline); an active Braiins worker (office / Braiins rows);
+    finally the configured pool. The configured pool is kept as
+    pool_configured and a mismatch is flagged for the Miners page.
+    """
+    now = now or time.time()
+    for row in fleet:
+        name = row.get("name", "")
+        configured = row.get("pool") or ""
+        detected = row.get("pool_detected") if isinstance(row.get("pool_detected"), dict) else None
+        source = "MINER" if detected else ""
+        if detected:
+            LAST_DETECTED_POOL[name] = (detected, now)
+        elif row.get("telemetry_source", "LOCAL_API") == "LOCAL_API" and name in LAST_DETECTED_POOL:
+            cached, seen = LAST_DETECTED_POOL[name]
+            if now - seen <= DETECTED_POOL_MAX_AGE:
+                detected, source = cached, "MINER_LAST_SEEN"
+        if detected is None:
+            worker = row.get("braiins_worker") if isinstance(row.get("braiins_worker"), dict) else {}
+            try:
+                active = float(worker.get("hash_rate_60m_th") or 0) > 0 or float(worker.get("hash_rate_5m_th") or 0) > 0
+            except (TypeError, ValueError):
+                active = False
+            if active:
+                detected = {"name": "Braiins", "kind": "pool", "coin": "BTC", "host": "", "port": None,
+                            "worker": row.get("worker_name", ""), "fallback": False, "known": True}
+                source = "BRAIINS"
+        if detected:
+            effective = detected["name"]
+            kind = detected.get("kind", "unknown")
+            coin = detected.get("coin") or POOL_COINS.get(effective, "")
+        else:
+            effective = configured or "Unknown"
+            kind = POOL_KINDS.get(configured, "unknown")
+            coin = row.get("coin") or POOL_COINS.get(configured, "")
+            source = "CONFIG" if configured else "UNKNOWN"
+        row["pool_configured"] = configured
+        row["pool"] = effective
+        row["pool_kind"] = kind
+        row["coin"] = coin
+        row["pool_source"] = source
+        row["pool_detected"] = detected
+        row["pool_fallback"] = bool(detected and detected.get("fallback"))
+        row["pool_mismatch"] = bool(detected and configured and configured != effective)
+    return fleet
+
+def pool_summaries(fleet, odds=None, runs=None):
+    """One entry per pool actually in use, largest hashrate first."""
+    odds = odds or {}
+    runs = runs or {}
+    pools = {}
+    for row in fleet:
+        name = row.get("pool") or "Unknown"
+        entry = pools.setdefault(name, {
+            "name": name, "kind": row.get("pool_kind", "unknown"), "coin": row.get("coin", ""),
+            "hashrate_th": 0.0, "assigned_miners": [], "assigned_count": 0, "active_count": 0,
+            "session_best": 0.0, "historic_best": 0.0, "fallback_count": 0, "servers": [],
+        })
+        try:
+            th = float(row.get("th", 0) or 0)
+        except (TypeError, ValueError):
+            th = 0.0
+        active = bool(row.get("online")) and th > 0
+        entry["assigned_miners"].append({"name": row.get("name", ""), "active": active,
+                                         "hashrate_th": th if active else 0.0,
+                                         "location_scope": row.get("location_scope", "LOCAL")})
+        entry["assigned_count"] += 1
+        entry["active_count"] += 1 if active else 0
+        entry["hashrate_th"] += th if active else 0.0
+        entry["fallback_count"] += 1 if row.get("pool_fallback") else 0
+        for key in ("session_best", "historic_best"):
+            field = "best_session_diff" if key == "session_best" else "best_diff"
+            try:
+                entry[key] = max(entry[key], float(row.get(field) or 0))
+            except (TypeError, ValueError):
+                pass
+        detected = row.get("pool_detected") or {}
+        server = f"{detected.get('host')}:{detected.get('port')}" if detected.get("host") else ""
+        if server and server not in entry["servers"]:
+            entry["servers"].append(server)
+    total = sum(entry["hashrate_th"] for entry in pools.values())
+    out = []
+    for entry in pools.values():
+        entry["current_hashrate_th"] = entry["hashrate_th"]
+        entry["allocation_pct"] = (entry["hashrate_th"] / total * 100) if total > 0 else 0.0
+        if entry["kind"] == "solo":
+            item = odds.get(entry["name"], {}) or {}
+            difficulty = item.get("difficulty")
+            entry["odds"] = {key: item.get(key) for key in
+                             ("difficulty", "hour_den", "day_den", "month_den", "year_den", "run_probability_pct")}
+            try:
+                entry["best_network_pct"] = (entry["historic_best"] / float(difficulty)) * 100 if difficulty else None
+            except (TypeError, ValueError, ZeroDivisionError):
+                entry["best_network_pct"] = None
+        out.append(entry)
+    out.sort(key=lambda entry: (-entry["hashrate_th"], entry["name"]))
+    return out
+
 def collect_miners(miners):
+    global POOL_ALIASES
+    POOL_ALIASES = load_pool_aliases()
     configured = [configured_miner(miner) for miner in miners]
     local = [miner for miner in configured if miner["telemetry_source"] == "LOCAL_API"]
     with ThreadPoolExecutor(max_workers=max(1, len(local))) as executor:
@@ -1323,7 +1494,8 @@ def read_miner(miner):
             "expected_th": miner.get("expected_th", EXPECTED_TH.get(miner["name"], max(th, 1.0))),
             "thermal_limit": miner.get("critical_temp", get_thermal_limit(miner["name"])),
             "best_session_diff": float(data.get("bestSessionDiff", 0) or 0),
-            "best_diff": float(data.get("bestDiff", data.get("bestSessionDiff", 0)) or 0)
+            "best_diff": float(data.get("bestDiff", data.get("bestSessionDiff", 0)) or 0),
+            "pool_detected": detect_pool(data, POOL_ALIASES),
         }
 
     except Exception:
@@ -1719,7 +1891,9 @@ def build_odds(miners, runs):
     for pool, pdata in pools.items():
         coin = pdata["coin"]
         th = pdata["th"]
-        diff = get_network_difficulty(coin)
+        # Only coins with a known network difficulty; others (e.g. unMineable,
+        # unrecognized pools) would otherwise refetch difficulty every cycle.
+        diff = get_network_difficulty(coin) if coin in ("BTC", "BCH", "DGB") else None
 
         probability = dgb_probability_for_hashrate if coin == "DGB" else probability_for_hashrate
         p_hour = probability(th, 3600, diff)
@@ -1758,17 +1932,17 @@ def collect_dashboard_snapshot():
     braiins = fetch_braiins_stats()
     fleet = normalize_fleet(results, braiins)
     apply_office_status(fleet, OFFICE_STATUS.state())
+    apply_pool_detection(fleet)
 
     with STATE_LOCK:
         record_history(fleet)
         active_runs = update_pool_runs(fleet)
 
     ALERT_MANAGER.process([m for m in fleet if m.get("telemetry_source") == "LOCAL_API"], solopool.get("blocks", []))
-    solo_pools = {
-        "Umbrel Solo": solo_pool_summary(fleet, "Umbrel Solo"),
-        "BCH SoloPool": solo_pool_summary(fleet, "BCH SoloPool"),
-        "DGB SHA-256d": solo_pool_summary(fleet, "DGB SHA-256d"),
-    }
+    solo_names = {"Umbrel Solo", "BCH SoloPool", "DGB SHA-256d"}
+    solo_names.update(row["pool"] for row in fleet if row.get("pool_kind") == "solo")
+    solo_pools = {name: solo_pool_summary(fleet, name) for name in sorted(solo_names)}
+    odds = build_odds(fleet, active_runs)
 
     return {
         "updated": datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S"),
@@ -1781,7 +1955,8 @@ def collect_dashboard_snapshot():
         "health": dashboard_health(fleet),
         "alert_count": dashboard_alert_count(fleet),
         "runs": active_runs,
-        "odds": build_odds(fleet, active_runs),
+        "odds": odds,
+        "pools": pool_summaries(fleet, odds, active_runs),
         "braiins": braiins,
         "solopool": solopool,
         "system_status": {
@@ -1821,6 +1996,7 @@ def empty_dashboard_snapshot():
         "alert_count": dashboard_alert_count([]),
         "runs": {},
         "odds": {},
+        "pools": [],
         "braiins": {"available": False, "workers": []},
         "solopool": {"available": False, "workers": []},
         "system_status": {
@@ -1894,7 +2070,11 @@ def build_page3_payload(snapshot):
     dgb_th = dgb_summary["current_hashrate_th"]
     dgb_odds = odds_payload("DGB SHA-256d")
     dgb_best = max_value(miner.get("best_diff") for miner in dgb_miners)
-    total_th = btc_th + bch_th + dgb_th + braiins_th
+    pools = snapshot.get("pools")
+    if pools is None:
+        pools = pool_summaries(miners, odds)
+    total_th = sum(float(pool.get("hashrate_th") or 0) for pool in pools)
+    other_th = max(0.0, total_th - (btc_th + bch_th + dgb_th + braiins_th))
 
     def allocation_pct(value):
         return (value / total_th) * 100 if total_th > 0 else 0.0
@@ -1921,7 +2101,10 @@ def build_page3_payload(snapshot):
             "bch_solo_pct": allocation_pct(bch_th),
             "dgb_solo_pct": allocation_pct(dgb_th),
             "braiins_pct": allocation_pct(braiins_th),
+            "other_pct": allocation_pct(other_th),
         },
+        # Page 3 can be shared publicly: no server addresses.
+        "pools": [{key: value for key, value in pool.items() if key != "servers"} for pool in pools],
         "dgb_solo": {
             "pool": "DGB SHA-256d", "coin": "DGB", "hashrate_th": dgb_th,
             "miners": [miner.get("name", "") for miner in dgb_miners],
@@ -2135,6 +2318,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/miner-management/add",
                 "/api/miner-management/update",
                 "/api/miner-management/delete",
+                "/api/pool-aliases",
             )
             if self.path in protected_paths and not self.is_same_origin():
                 self.send_response(403)
@@ -2213,6 +2397,23 @@ class Handler(BaseHTTPRequestHandler):
 
                 self.send_json(200, result)
                 COLLECTOR_WAKE.set()
+                return
+
+            if self.path == "/api/pool-aliases":
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 4096:
+                    self.send_json(400, {"ok": False, "error": "Invalid request size"})
+                    return
+                try:
+                    data = json.loads(self.rfile.read(length).decode("utf-8"))
+                    alias = save_pool_alias(data)
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    self.send_json(400, {"ok": False, "error": "Invalid JSON body"})
+                    return
+                except ValueError as error:
+                    self.send_json(400, {"ok": False, "error": str(error)})
+                    return
+                self.send_json(200, {"ok": True, "alias": alias})
                 return
 
             if self.path.startswith("/api/miner-management/"):

@@ -55,7 +55,11 @@ class FleetSchemaTests(unittest.TestCase):
         self.assertEqual((remote["ip"], remote["type"], remote["coin"]), ("", "", "BTC"))
         with self.assertRaisesRegex(ValueError, "Pool must"):
             app_v2.validate_miner_identity({"name": "A", "ip": "10.0.0.2", "type": "axeos",
-                                            "pool": "", "telemetry_source": "LOCAL_API"})
+                                            "pool": "Made Up Pool", "telemetry_source": "LOCAL_API"})
+        # Blank pool = automatic: the pool the miner reports is used.
+        auto = app_v2.validate_miner_identity({"name": "A", "ip": "10.0.0.2", "type": "axeos",
+                                               "pool": "", "telemetry_source": "LOCAL_API"})
+        self.assertEqual((auto["pool"], auto["coin"]), ("", ""))
         with self.assertRaisesRegex(ValueError, "IP address"):
             app_v2.validate_miner_identity({"name": "A", "type": "axeos", "pool": "Braiins",
                                             "telemetry_source": "LOCAL_API"})

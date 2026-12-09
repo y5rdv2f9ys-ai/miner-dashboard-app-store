@@ -71,7 +71,7 @@ class DgbTests(unittest.TestCase):
         for pool in ['btc_solo', 'bch_solo', 'braiins']:
             self.assertEqual(before[pool], after[pool])
         self.assertEqual(after['total_th'], 10)
-        self.assertEqual(after['allocation'], dict(btc_solo_pct=20, bch_solo_pct=20, dgb_solo_pct=40, braiins_pct=20))
+        self.assertEqual(after['allocation'], dict(btc_solo_pct=20, bch_solo_pct=20, dgb_solo_pct=40, braiins_pct=20, other_pct=0))
         self.assertIsNone(after['dgb_solo']['best_network_pct'])
         for field in ['difficulty', 'day_den', 'month_den']:
             self.assertIsNone(after['dgb_solo']['odds'][field])

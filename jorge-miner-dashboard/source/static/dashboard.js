@@ -105,14 +105,6 @@ function compactBtc(value) {
     return Number(value || 0).toFixed(8);
 }
 
-function poolMiners(miners, pool) {
-    return miners.filter(miner => miner.pool === pool);
-}
-
-function poolHash(miners, pool) {
-    return poolMiners(miners, pool).reduce((sum, miner) => sum + (miner.th || 0), 0);
-}
-
 function difficultyPct(best, network) {
     if (!best || !network) return '--';
     const value = (best / network) * 100;
@@ -182,114 +174,123 @@ function renderMinerDashboard(data) {
     el('minerLoggingStatus').innerHTML = `Miner Logging <span style="color:${system.miner_logging ? '#4ade80' : '#ef4444'}">●</span> ${system.miner_logging ? 'Online' : 'Offline'}`;
 }
 
+const POOL_COLORS = {
+    'Umbrel Solo': '#f59e0b', 'LetsMine Solo': '#fb923c', 'CKPool Solo': '#fbbf24',
+    'Public Pool': '#facc15', 'NerdMiners Solo': '#fde047', 'BCH SoloPool': '#22c55e',
+    'DGB SHA-256d': '#38bdf8', 'DGB SoloPool': '#38bdf8', 'Braiins': '#7c3aed', 'unMineable': '#ec4899',
+};
+const EXTRA_POOL_COLORS = ['#2dd4bf', '#f472b6', '#a3e635', '#94a3b8'];
+
+function poolColor(name, index) {
+    return POOL_COLORS[name] || EXTRA_POOL_COLORS[index % EXTRA_POOL_COLORS.length];
+}
+
+function poolKindLabel(pool) {
+    if (pool.kind === 'solo') return `${pool.coin || ''} SOLO`.trim();
+    if (pool.kind === 'pool') return pool.coin ? `${pool.coin} POOL` : 'POOL · payout set in account';
+    return pool.coin ? `${pool.coin} · unrecognized pool` : 'Unrecognized pool';
+}
+
+function workingText(active, assigned) {
+    const allWorking = assigned > 0 && active === assigned;
+    const count = allWorking ? `${active}` : `${active} OF ${assigned}`;
+    return `● ${count} ${assigned === 1 ? 'MINER' : 'MINERS'} WORKING`;
+}
+
+function workingClass(active, assigned) {
+    return `solo-working ${active === 0 ? 'red-text' : onlineColorClass(active, assigned)}`;
+}
+
+function poolCard(pool, color) {
+    const miners = (pool.assigned_miners || []).map(m =>
+        `<span class="${m.active ? 'is-active' : 'is-idle'}">${escapeHtml(m.name)}</span>`).join(' · ');
+    const fallback = pool.fallback_count ? `<em class="pool-fallback">FALLBACK ${pool.fallback_count}</em>` : '';
+    const servers = (pool.servers || []).join(', ');
+    let body = '';
+    if (pool.kind === 'solo') {
+        const odds = pool.odds || {};
+        const hasDiff = Number(odds.difficulty) > 0;
+        body = `
+            <div class="diff-focus">
+                <div><small>SESSION BEST</small><b>${pool.session_best > 0 ? formatDifficulty(pool.session_best) : '—'}</b></div>
+                <div><small>HISTORIC BEST</small><b>${pool.historic_best > 0 ? formatDifficulty(pool.historic_best) : '—'}</b></div>
+            </div>
+            <div class="solo-stats">
+                <span>Network <b>${hasDiff ? formatDifficulty(odds.difficulty) : '—'}</b></span>
+                <span>Best / network <b>${hasDiff && pool.historic_best > 0 ? difficultyPct(pool.historic_best, odds.difficulty) : '—'}</b></span>
+                <span>Day <b>${odds.day_den > 0 ? formatOddsDen(odds.day_den) : '—'}</b></span>
+                <span>Month <b>${odds.month_den > 0 ? formatOddsDen(odds.month_den) : '—'}</b></span>
+            </div>`;
+    }
+    return `
+        <div class="solo-card pool-card ${pool.kind === 'solo' ? 'is-solo' : 'is-pool'}" style="--pool-color: ${color}" data-pool="${escapeHtml(pool.name)}">
+            <div class="solo-head">
+                <div><span class="status-dot"></span><b>${escapeHtml(pool.name)}</b>${fallback}
+                    <small>${escapeHtml(poolKindLabel(pool))}${servers ? ' · ' + escapeHtml(servers) : ''}</small></div>
+                <strong>${Number(pool.hashrate_th || 0).toFixed(2)} TH</strong>
+            </div>
+            <div class="${workingClass(pool.active_count || 0, pool.assigned_count || 0)}">${workingText(pool.active_count || 0, pool.assigned_count || 0)}</div>
+            <div class="pool-miners">${miners}</div>
+            ${body}
+        </div>`;
+}
+
 function renderStrategy(data) {
-    const miners = data.miners || [];
-    const btcMiners = poolMiners(miners, 'Umbrel Solo');
-    const bchMiners = poolMiners(miners, 'BCH SoloPool');
-    const braiinsMiners = poolMiners(miners, 'Braiins');
-    const btcTH = poolHash(miners, 'Umbrel Solo');
-    const bchTH = poolHash(miners, 'BCH SoloPool');
-    const braiinsTH = poolHash(miners, 'Braiins');
-    const dgbMiners = poolMiners(miners, 'DGB SHA-256d');
-    const dgbTH = Number(data.solo_pools?.['DGB SHA-256d']?.current_hashrate_th || 0);
-    const total = btcTH + bchTH + dgbTH + braiinsTH;
+    // Pools come from what each miner reports (see pool_detection.py), not manual labels.
+    const pools = (data.pools || []).filter(pool => (pool.assigned_count || 0) > 0);
+    const total = pools.reduce((sum, pool) => sum + Number(pool.hashrate_th || 0), 0);
     const pct = value => total ? (value / total) * 100 : 0;
-    const odds = data.odds || {};
-    const btcOdds = odds['Umbrel Solo'] || {};
-    const bchOdds = odds['BCH SoloPool'] || {};
-    const dgbOdds = odds['DGB SHA-256d'] || {};
-    const dgbSessionBest = Math.max(...dgbMiners.map(m => m.best_session_diff || 0), 0);
-    const dgbHistoricBest = Math.max(...dgbMiners.map(m => m.best_diff || 0), 0);
-    const braiins = data.braiins || {};
-    const solo = data.solopool || {};
-    // Fleet workers show device-reported TH; pool-only workers keep the pool's 5m value.
-    const workerTH = worker => Number(worker.th_device ?? worker.hash_rate_5m_th ?? 0);
-    const activeBraiinsWorkers = (data.braiins_workers || []).filter(
-        worker => workerTH(worker) > 0 || worker.hash_rate_5m_th > 0 || worker.hash_rate_60m_th > 0
-    );
-    const btcSessionBest = Math.max(...btcMiners.map(m => m.best_session_diff || 0), 0);
-    const btcHistoricBest = Math.max(...btcMiners.map(m => m.best_diff || 0), 0);
-    const bchSessionBest = Math.max(...bchMiners.map(m => m.best_session_diff || 0), 0);
-    const bchHistoricBest = Math.max(
-        ...bchMiners.map(m => m.best_diff || 0),
-        Number(solo.best_share || 0),
-        0
-    );
+    const colors = new Map(pools.map((pool, index) => [pool.name, poolColor(pool.name, index)]));
 
     setText('strategyUpdated', `Updated: ${data.updated}`);
     setText('strategyTotal', `${total.toFixed(2)} TH`);
-    const soloPools = data.solo_pools || {};
-    const destinations = [
-        {prefix: 'btc', id: 'allocBtc', label: 'BTC Solo', th: btcTH, summary: soloPools['Umbrel Solo']},
-        {prefix: 'bch', id: 'allocBch', label: 'BCH Solo', th: bchTH, summary: soloPools['BCH SoloPool']},
-        {prefix: 'dgb', id: 'allocDgb', label: 'DGB', th: dgbTH, summary: soloPools['DGB SHA-256d']},
-        {prefix: 'braiins', id: 'allocBraiins', label: 'Braiins', th: braiinsTH,
-            summary: {assigned_count: braiinsMiners.length}},
-    ];
-    const assignedDestinations = destinations.filter(destination => {
-        const summary = destination.summary || {};
-        const assigned = (summary.assigned_count ?? summary.assigned_miners?.length ?? 0) > 0;
-        const segment = el(destination.id);
-        segment.hidden = !assigned;
-        segment.style.width = `${pct(destination.th)}%`;
-        return assigned;
-    });
-    el('allocationLegend').innerHTML = assignedDestinations.map(destination =>
-        `<span class="${destination.prefix}-label">${destination.label} ${pct(destination.th).toFixed(1)}%</span>`
+
+    el('allocationBar').innerHTML = pools.map(pool =>
+        `<div class="allocation-segment" title="${escapeHtml(pool.name)}" style="width:${pct(pool.hashrate_th)}%;background:${colors.get(pool.name)}"></div>`
     ).join('');
-    document.querySelector('.solo-grid').hidden = !assignedDestinations.some(destination => destination.prefix !== 'braiins');
+    el('allocationLegend').innerHTML = pools.map(pool =>
+        `<span class="pool-label" style="color:${colors.get(pool.name)}">${escapeHtml(pool.name)} ${pct(pool.hashrate_th).toFixed(1)}%</span>`
+    ).join('');
 
-    renderSoloAssignment('btc', soloPools['Umbrel Solo'] || {});
-    setText('btcSessionBest', formatDifficulty(btcSessionBest));
-    setText('btcHistoricBest', formatDifficulty(btcHistoricBest));
-    setText('btcNetworkDiff', formatDifficulty(btcOdds.difficulty));
-    setText('btcBestPct', difficultyPct(btcHistoricBest, btcOdds.difficulty));
-    setText('btcSoloDay', formatOddsDen(btcOdds.day_den));
-    setText('btcSoloMonth', formatOddsDen(btcOdds.month_den));
+    const cards = pools.filter(pool => pool.name !== 'Braiins' && pool.name !== 'DGB SHA-256d');
+    el('poolCards').innerHTML = cards.map(pool => poolCard(pool, colors.get(pool.name))).join('');
 
-    renderSoloAssignment('bch', soloPools['BCH SoloPool'] || {});
-    setText('bchSessionBest', formatDifficulty(bchSessionBest));
-    setText('bchHistoricBest', formatDifficulty(bchHistoricBest));
-    setText('bchNetworkDiff', formatDifficulty(bchOdds.difficulty));
-    setText('bchBestPct', difficultyPct(bchHistoricBest, bchOdds.difficulty));
-    setText('bchSoloDay', formatOddsDen(bchOdds.day_den));
-    setText('bchSoloMonth', formatOddsDen(bchOdds.month_den));
+    // DGB keeps its fixed card because of the Automatic Recovery switch.
+    const dgb = pools.find(pool => pool.name === 'DGB SHA-256d');
+    el('dgbCard').hidden = !dgb;
+    if (dgb) {
+        const odds = dgb.odds || {};
+        setText('dgbSoloHash', `${Number(dgb.hashrate_th || 0).toFixed(2)} TH`);
+        const status = el('dgbSoloMiners');
+        status.className = workingClass(dgb.active_count || 0, dgb.assigned_count || 0);
+        status.textContent = workingText(dgb.active_count || 0, dgb.assigned_count || 0);
+        setText('dgbSessionBest', dgb.session_best > 0 ? formatDifficulty(dgb.session_best) : '—');
+        setText('dgbHistoricBest', dgb.historic_best > 0 ? formatDifficulty(dgb.historic_best) : '—');
+        setText('dgbNetworkDiff', odds.difficulty > 0 ? formatDifficulty(odds.difficulty) : '—');
+        setText('dgbBestPct', dgb.historic_best > 0 && odds.difficulty > 0 ? difficultyPct(dgb.historic_best, odds.difficulty) : '—');
+        setText('dgbSoloDay', odds.day_den > 0 ? formatOddsDen(odds.day_den) : '—');
+        setText('dgbSoloMonth', odds.month_den > 0 ? formatOddsDen(odds.month_den) : '—');
+    }
+    document.querySelector('.solo-grid').hidden = !cards.length && !dgb;
 
-    renderSoloAssignment('dgb', soloPools['DGB SHA-256d'] || {});
-    setText('dgbSessionBest', dgbSessionBest > 0 ? formatDifficulty(dgbSessionBest) : '—');
-    setText('dgbHistoricBest', dgbHistoricBest > 0 ? formatDifficulty(dgbHistoricBest) : '—');
-    setText('dgbNetworkDiff', dgbOdds.difficulty > 0 ? formatDifficulty(dgbOdds.difficulty) : '—');
-    setText('dgbBestPct', dgbHistoricBest > 0 && dgbOdds.difficulty > 0 ? difficultyPct(dgbHistoricBest, dgbOdds.difficulty) : '—');
-    setText('dgbSoloDay', dgbOdds.day_den > 0 ? formatOddsDen(dgbOdds.day_den) : '—');
-    setText('dgbSoloMonth', dgbOdds.month_den > 0 ? formatOddsDen(dgbOdds.month_den) : '—');
-
-    setText('braiinsHash', `${braiinsTH.toFixed(2)} TH`);
+    const braiinsPool = pools.find(pool => pool.name === 'Braiins');
+    const braiins = data.braiins || {};
+    // Fleet workers show device-reported TH; pool-only workers keep the pool's 5m value.
+    const workerTH = worker => Number(worker.th_device ?? worker.hash_rate_5m_th ?? 0);
+    const workers = (data.braiins_workers || []).filter(
+        worker => workerTH(worker) > 0 || worker.hash_rate_5m_th > 0 || worker.hash_rate_60m_th > 0
+    ).sort((a, b) => workerTH(b) - workerTH(a));
+    document.querySelector('.braiins-panel').hidden = !braiinsPool && !workers.length;
+    setText('braiinsHash', `${Number(braiinsPool?.hashrate_th || 0).toFixed(2)} TH`);
     setText('braiins60m', `${Number(braiins.hash_rate_60m_th || 0).toFixed(2)} TH`);
-
-    const workerList = el('braiinsWorkerList');
-    const workers = activeBraiinsWorkers.sort((a, b) => workerTH(b) - workerTH(a));
     const maxWorkerTH = Math.max(...workers.map(workerTH), 1);
-    workerList.innerHTML = workers.length ? workers.map(worker => `
+    el('braiinsWorkerList').innerHTML = workers.length ? workers.map(worker => `
         <div class="braiins-worker">
             <span>${escapeHtml(worker.name)}</span>
             <div><i style="width:${Math.max(3, (workerTH(worker) / maxWorkerTH) * 100)}%"></i></div>
             <b>${workerTH(worker).toFixed(2)} TH</b>
             <small>${escapeHtml(worker.scope)} · ${escapeHtml(String(worker.state || 'unknown').toUpperCase())}</small>
         </div>`).join('') : 'Braiins API unavailable or no workers';
-}
-
-function renderSoloAssignment(prefix, summary) {
-    const miners = summary.assigned_miners || [];
-    const activeCount = summary.active_count ?? 0;
-    const assignedCount = summary.assigned_count ?? miners.length;
-    setText(`${prefix}SoloHash`, `${Number(summary.current_hashrate_th || 0).toFixed(2)} TH`);
-    const allWorking = assignedCount > 0 && activeCount === assignedCount;
-    const count = allWorking ? `${activeCount}` : `${activeCount} OF ${assignedCount}`;
-    const noun = assignedCount === 1 ? 'MINER' : 'MINERS';
-    const status = el(`${prefix}SoloMiners`);
-    status.closest('.solo-card').hidden = assignedCount === 0;
-    status.className = `solo-working ${activeCount === 0 ? 'red-text' : onlineColorClass(activeCount, assignedCount)}`;
-    status.textContent = `● ${count} ${noun} WORKING`;
 }
 
 function fmt(value, decimals, suffix) {

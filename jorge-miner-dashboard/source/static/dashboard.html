@@ -94,52 +94,13 @@
     <div class="footer" id="strategyUpdated">Loading allocation...</div>
 
     <div class="mining-allocation">
-        <div class="allocation-bar">
-            <div class="allocation-segment btc-solo" id="allocBtc"></div>
-            <div class="allocation-segment bch-solo" id="allocBch"></div>
-            <div class="allocation-segment dgb-solo" id="allocDgb"></div>
-            <div class="allocation-segment braiins" id="allocBraiins"></div>
-        </div>
+        <div class="allocation-bar" id="allocationBar" role="img" aria-label="Hashrate by pool"></div>
         <div class="allocation-legend" id="allocationLegend"></div>
     </div>
 
     <div class="solo-grid">
-        <div class="solo-card btc-solo-card">
-            <div class="solo-head">
-                <div><span class="status-dot"></span><b>BTC SOLO</b></div>
-                <strong id="btcSoloHash">-- TH</strong>
-            </div>
-            <div class="solo-working" id="btcSoloMiners" aria-live="polite">—</div>
-            <div class="diff-focus">
-                <div><small>SESSION BEST</small><b id="btcSessionBest">--</b></div>
-                <div><small>HISTORIC BEST</small><b id="btcHistoricBest">--</b></div>
-            </div>
-            <div class="solo-stats">
-                <span>Network <b id="btcNetworkDiff">--</b></span>
-                <span>Best / network <b id="btcBestPct">--</b></span>
-                <span>Day <b id="btcSoloDay">--</b></span>
-                <span>Month <b id="btcSoloMonth">--</b></span>
-            </div>
-        </div>
-
-        <div class="solo-card bch-solo-card">
-            <div class="solo-head">
-                <div><span class="status-dot"></span><b>BCH SOLO</b></div>
-                <strong id="bchSoloHash">-- TH</strong>
-            </div>
-            <div class="solo-working" id="bchSoloMiners" aria-live="polite">—</div>
-            <div class="diff-focus">
-                <div><small>SESSION BEST</small><b id="bchSessionBest">--</b></div>
-                <div><small>HISTORIC BEST</small><b id="bchHistoricBest">--</b></div>
-            </div>
-            <div class="solo-stats">
-                <span>Network <b id="bchNetworkDiff">--</b></span>
-                <span>Best / network <b id="bchBestPct">--</b></span>
-                <span>Day <b id="bchSoloDay">--</b></span>
-                <span>Month <b id="bchSoloMonth">--</b></span>
-            </div>
-        </div>
-        <div class="solo-card dgb-solo-card">
+        <div id="poolCards" class="pool-cards"></div>
+        <div class="solo-card dgb-solo-card" id="dgbCard">
             <div class="solo-head">
                 <div><span class="status-dot"></span><b>DGB SHA-256d</b></div>
                 <strong id="dgbSoloHash">-- TH</strong>
