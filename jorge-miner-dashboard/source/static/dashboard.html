@@ -19,7 +19,7 @@
 
 <section class="page dashboard-page">
     <div class="mobile-title-row">
-        <h1>Miner Dashboard</h1>
+        <h1>Fleet</h1>
         <div class="header-actions">
             <div class="mobile-total" id="mobileTotal">0 TH</div>
             <a class="settings-link" href="/miners">Miners</a>
@@ -40,52 +40,62 @@
         <div class="legend-item"><div class="dot orange"></div><div>COOLING</div></div>
         <div class="legend-item"><div class="dot red"></div><div>MAX COOLING</div></div>
     </div>
-    <div class="footer" style="margin-top:8px; line-height:1.55;">
-        <div id="thermalMgmtStatus">Thermal Management --</div>
-        <div id="minerLoggingStatus">Miner Logging --</div>
-    </div>
-    <div class="footer" style="margin-top:8px;">
-        Auto refresh every 10 seconds<br>
-        <span class="log-download">
-            <label for="logDaySelect">Miner log</label>
-            <select id="logDaySelect" aria-label="Choose which day of the miner log to download">
-                <option value="">All 7 days</option>
-            </select>
-            <a class="download-link" id="downloadLogLink" href="/download-log" download>Download</a>
-        </span>
-    </div>
-    <div class="dashboard-actions">
-        <span class="discord-status" id="discordStatus">Discord alerts --</span>
-        <button class="discord-test-btn" id="discordWebhookButton" type="button" onclick="setDiscordWebhook()">Set Webhook</button>
-        <button class="discord-test-btn" id="discordTestButton" type="button" onclick="sendDiscordTest()">Send Discord Test</button>
-        <span class="action-status" id="discordTestStatus"></span>
-    </div>
-    <div class="swipe-hint">Swipe left for Performance</div>
+    <div class="fleet-note">TH/s is live. The small line is the 24h average; the color compares live with the last hour.</div>
 </section>
 
-<section class="page perf-page">
+<section class="page health-page">
     <div class="mobile-title-row">
-        <h1>Performance</h1>
-        <div class="mobile-total">24h</div>
+        <h1>Health &amp; Events</h1>
+        <div class="mobile-total" id="healthTotal">--</div>
     </div>
-    <div class="footer" id="perfUpdated">Building history...</div>
-    <div class="perf-table-wrap">
-        <table class="perf-table">
-            <thead><tr><th>Miner</th><th>Now TH/s</th><th>MHz</th><th>60m</th><th>12h</th><th>24h</th><th>ASIC/VR C</th></tr></thead>
-            <tbody id="perfRows"></tbody>
-        </table>
+    <div class="footer" id="healthUpdated">Loading...</div>
+
+    <div class="health-card health-status" id="healthStatus">
+        <div id="thermalMgmtStatus">Thermal Management --</div>
+        <div id="minerLoggingStatus">Miner Logging --</div>
+        <div id="officeFeedStatus">Office Pi --</div>
     </div>
-    <div class="footer performance-summary">
-        Rolling hashrate averages · Temps are live
-        <div id="thermalStrip" class="thermal-strip">
-            <span class="stable">Stable 0</span>&nbsp;&nbsp;
-            <span class="holding">Holding 0</span>&nbsp;&nbsp;
-            <span class="cooling">Cooling 0</span>&nbsp;&nbsp;
-            <span class="maxcool">Max 0</span>
+    <div id="thermalStrip" class="thermal-strip health-card">
+        <span class="stable">Stable 0</span>
+        <span class="holding">Holding 0</span>
+        <span class="cooling">Cooling 0</span>
+        <span class="maxcool">Max 0</span>
+    </div>
+
+    <div class="health-section events-section">
+        <h2 class="health-heading">Recent thermal events</h2>
+        <div class="health-card events-list" id="eventsList" aria-live="polite">Loading events...</div>
+    </div>
+
+    <div class="health-section averages-section">
+        <h2 class="health-heading">Hashrate averages <small id="perfUpdated"></small></h2>
+        <div class="health-card health-table-wrap">
+            <table class="health-table">
+                <thead><tr><th>Miner</th><th>Now</th><th>60m</th><th>12h</th><th>24h</th></tr></thead>
+                <tbody id="perfRows"></tbody>
+            </table>
         </div>
     </div>
-    <button class="reset-all-btn" onclick="resetAllRunsLogs()">Clear History + Miner Log</button>
-    <div class="swipe-hint">Swipe right for Dashboard · Swipe left for Mining</div>
+
+    <div class="health-section tools-section">
+        <h2 class="health-heading">Miner log &amp; alerts</h2>
+        <div class="health-card health-tools">
+            <span class="log-download">
+                <label for="logDaySelect">Miner log</label>
+                <select id="logDaySelect" aria-label="Choose which day of the miner log to download">
+                    <option value="">All 7 days</option>
+                </select>
+                <a class="download-link" id="downloadLogLink" href="/download-log" download>Download</a>
+            </span>
+            <div class="dashboard-actions">
+                <span class="discord-status" id="discordStatus">Discord alerts --</span>
+                <button class="discord-test-btn" id="discordWebhookButton" type="button" onclick="setDiscordWebhook()">Set Webhook</button>
+                <button class="discord-test-btn" id="discordTestButton" type="button" onclick="sendDiscordTest()">Send Discord Test</button>
+                <span class="action-status" id="discordTestStatus"></span>
+            </div>
+            <button class="reset-all-btn" onclick="resetAllRunsLogs()">Clear History + Miner Log</button>
+        </div>
+    </div>
 </section>
 
 <section class="page mining-page">
@@ -134,16 +144,18 @@
         <div class="braiins-workers" id="braiinsWorkerList">Loading workers...</div>
     </div>
 
-    <div class="swipe-hint">Swipe right for Performance</div>
 </section>
 
 </div>
 </div>
-<div class="page-dots">
-    <div class="page-dot active" id="dot1"></div>
-    <div class="page-dot" id="dot2"></div>
-    <div class="page-dot" id="dot3"></div>
-</div>
+<nav class="page-nav" aria-label="Pages">
+    <div class="page-nav-hint" id="pageHint">Swipe left for Health &amp; Events</div>
+    <div class="page-dots">
+        <button class="page-dot active" id="dot1" type="button" aria-label="Fleet" onclick="goToPage(0)"></button>
+        <button class="page-dot" id="dot2" type="button" aria-label="Health and Events" onclick="goToPage(1)"></button>
+        <button class="page-dot" id="dot3" type="button" aria-label="Mining" onclick="goToPage(2)"></button>
+    </div>
+</nav>
 <script src="/static/dashboard.js"></script>
 </body>
 </html>

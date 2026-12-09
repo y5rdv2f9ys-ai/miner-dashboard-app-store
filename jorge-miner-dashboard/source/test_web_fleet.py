@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -33,9 +34,6 @@ class WebFleetTests(unittest.TestCase):
         self.assertIn("fleet-hash", script)
         self.assertNotIn("mobile-card", script)
         self.assertNotIn("Pool ${", script.split("function renderMinerDashboard", 1)[1].split("function renderStrategy", 1)[0])
-        self.assertIn(".dashboard-page .swipe-hint", css)
-        dashboard_hint = css.split(".dashboard-page .swipe-hint", 1)[1].split("}", 1)[0]
-        self.assertIn("position: static", dashboard_hint)
         self.assertIn("overflow-y: auto", css)
         self.assertRegex(css.split(".live-fleet-list", 1)[1].split("}", 1)[0], r"overflow: (hidden|clip)")
 
@@ -85,12 +83,38 @@ class WebFleetTests(unittest.TestCase):
     def test_performance_thermal_counts_are_backend_authoritative(self):
         script = (self.static / "dashboard.js").read_text()
         self.assertIn("latestThermalCounts = data.thermal_counts || {}", script)
-        self.assertIn("const snapshotCounts = latestThermalCounts", script)
+        self.assertIn("...latestThermalCounts}", script.split("function renderHealth", 1)[1])
+
+    def test_bottom_navigation_never_covers_page_content(self):
+        css = (self.static / "dashboard.css").read_text()
+        html = (self.static / "dashboard.html").read_text()
+        script = (self.static / "dashboard.js").read_text()
+        # One fixed bar holds the hint and dots; pages carry no hints of their own.
+        self.assertNotIn("swipe-hint", html)
+        self.assertEqual(len(re.findall(r'id="dot[123]"', html)), 3)
+        self.assertIn('id="pageHint"', html)
+        nav = css.split(".page-nav {", 1)[1].split("}", 1)[0]
+        self.assertIn("position: fixed", nav)
+        self.assertIn("background: #0f0f0f", nav)
+        self.assertIn("height: var(--nav-height)", nav)
+        reserve = css.split(".swipe-track > .page {", 1)[1].split("}", 1)[0]
+        self.assertIn("var(--nav-height)", reserve)
+        self.assertIn("!important", reserve)
+        self.assertIn("PAGE_HINTS", script)
+        self.assertIn("function goToPage(", script)
+
+    def test_pages_are_fleet_health_and_mining(self):
+        html = (self.static / "dashboard.html").read_text()
+        pages = [chunk.split('"', 1)[0] for chunk in html.split('<section class="page ')[1:]]
+        self.assertEqual(pages, ["dashboard-page", "health-page", "mining-page"])
+        self.assertIn("<h1>Fleet</h1>", html)
+        self.assertIn("Health &amp; Events", html)
+        for element in ('id="eventsList"', 'id="perfRows"', 'id="thermalStrip"', 'id="discordStatus"',
+                        'id="logDaySelect"', 'id="officeFeedStatus"'):
+            self.assertIn(element, html.split('class="page health-page"', 1)[1].split("</section>", 1)[0])
 
     def test_performance_strip_wraps_and_solo_columns_are_separated(self):
         css = (self.static / "dashboard.css").read_text()
-        html = (self.static / "dashboard.html").read_text()
-        self.assertIn('class="footer performance-summary"', html)
         thermal_strip = css.split(".thermal-strip {", 1)[1].split("}", 1)[0]
         self.assertIn("display: flex", thermal_strip)
         self.assertIn("flex-wrap: wrap", thermal_strip)

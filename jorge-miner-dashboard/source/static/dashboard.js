@@ -1,5 +1,6 @@
 let latestMiners = [];
 let latestThermalCounts = {};
+let latestPerformance = {};
 
 const MINER_DISPLAY_ORDER = [
     'BitaxeBTC',
@@ -130,6 +131,9 @@ function renderMinerDashboard(data) {
         const thermalStatus = office ? office.thermal_status
             : (unmanaged ? 'UNMANAGED' : (miner.thermal_status || miner.status || '—'));
         const hash = metricValue(miner.th, 2);
+        const perf = latestPerformance[miner.name] || {};
+        const trend = trendClass(numeric(miner.th), numeric(perf.th_60m));
+        const avg24 = numeric(perf.th_24h);
         const inactive = !miner.online;
         const secondary = office ? office.note : (offsite
             ? (inactive ? 'Remote · inactive' : 'Remote · active')
@@ -142,7 +146,7 @@ function renderMinerDashboard(data) {
         row.innerHTML = `
             <div class="fleet-state"><span class="state-dot ${inactive ? 'is-offline' : 'is-online'}" title="${inactive ? 'Inactive' : 'Active'}">●</span></div>
             <div class="fleet-miner">${escapeHtml(miner.name)}${secondary ? `<small>${escapeHtml(secondary)}</small>` : ''}</div>
-            <div class="fleet-hash"><b class="${office && office.th_stale ? 'is-stale' : ''}">${hash}</b><small> TH/s</small></div>
+            <div class="fleet-hash"><b class="${office && office.th_stale ? 'is-stale' : trend}">${hash}</b><small> TH/s</small>${avg24 !== null ? `<small class="fleet-avg">24h ${avg24.toFixed(2)}</small>` : ''}</div>
             <div class="fleet-asic">${asic}</div>
             <div class="fleet-vr">${office
                 ? `<span class="${office.stale ? 'is-stale' : ''}">${metricValue(office.vr_temp, 1, '°')}</span>`
@@ -169,9 +173,39 @@ function renderMinerDashboard(data) {
         `Local ${summary.local_online ?? 0}/${summary.local_total ?? 0} online · ` +
         `Off-site ${summary.offsite_mining ?? 0}/${summary.offsite_total ?? 0} mining`);
 
+    renderHealth(data, miners);
+}
+
+function trendClass(now, avg60) {
+    if (!(avg60 > 0) || now === null) return '';
+    const ratio = now / avg60;
+    return ratio >= 0.98 ? 'perf-good' : ratio >= 0.94 ? 'perf-warn' : 'perf-low';
+}
+
+function statusDot(ok) {
+    return `<span style="color:${ok ? '#4ade80' : '#ef4444'}">●</span>`;
+}
+
+function renderHealth(data, miners) {
+    const health = Number.isFinite(data.health) ? data.health : null;
+    const total = el('healthTotal');
+    total.textContent = health === null ? '--' : `${health}%`;
+    total.className = `mobile-total ${health === null ? '' : healthColorClass(health)}`;
+    setText('healthUpdated', `Updated: ${data.updated}`);
     const system = data.system_status || {};
     el('thermalMgmtStatus').innerHTML = `Thermal Management <span style="color:${system.thermal_management ? '#4ade80' : '#ef4444'}">●</span> ${system.thermal_management ? 'Online' : 'Offline'}`;
     el('minerLoggingStatus').innerHTML = `Miner Logging <span style="color:${system.miner_logging ? '#4ade80' : '#ef4444'}">●</span> ${system.miner_logging ? 'Online' : 'Offline'}`;
+    const officeRows = miners.filter(miner => miner.office);
+    const officeFresh = officeRows.some(miner => !miner.office.stale);
+    el('officeFeedStatus').innerHTML = officeRows.length
+        ? `Office Pi ${statusDot(officeFresh)} ${officeFresh ? 'Fresh' : 'Stale · using Braiins'}`
+        : 'Office Pi <span class="muted">not used</span>';
+    const counts = {STABLE: 0, HOLDING: 0, COOLING: 0, 'MAX COOLING': 0, ...latestThermalCounts};
+    el('thermalStrip').innerHTML =
+        `<span class="stable">Stable ${counts.STABLE}</span>` +
+        `<span class="holding">Holding ${counts.HOLDING}</span>` +
+        `<span class="cooling">Cooling ${counts.COOLING}</span>` +
+        `<span class="maxcool">Max ${counts['MAX COOLING']}</span>`;
 }
 
 const POOL_COLORS = {
@@ -300,45 +334,49 @@ function fmt(value, decimals, suffix) {
 
 async function loadPerformance() {
     const response = await fetch('/api/performance');
+    if (!response.ok) throw new Error(`Performance API returned ${response.status}`);
     const data = await response.json();
+    latestPerformance = Object.fromEntries((data.performance || []).map(perf => [perf.name, perf]));
+    return data;
+}
+
+function renderPerformance(data) {
     const rows = el('perfRows');
     rows.innerHTML = '';
     const nowMap = Object.fromEntries(latestMiners.map(miner => [miner.name, miner]));
-
     sortMiners(data.performance || []).forEach(perf => {
         const now = nowMap[perf.name] || {};
-        const remoteTelemetry = now.telemetry_source === 'BRAIINS';
         const office = now.office || null;
-        const staleCls = office && office.stale ? ' class="is-stale"' : '';
-        const mhzCell = office ? `<td${staleCls}>${metricValue(office.freq, 0)}</td>`
-            : `<td>${remoteTelemetry ? '—' : metricValue(now.freq, 0)}</td>`;
-        const tempCell = office ? `<td${staleCls}>${metricValue(office.asic_temp, 1)}/${metricValue(office.vr_temp, 1)}°</td>`
-            : `<td>${remoteTelemetry ? '—/—' : `${metricValue(now.temp, 1)}/${numeric(now.vr_temp) !== null && Number(now.vr_temp) >= 0 ? metricValue(now.vr_temp, 1) : '—'}°`}</td>`;
         const nowTH = numeric(perf.th_now) ?? numeric(now.th);
-        let cls = '';
-        if (numeric(perf.th_60m) > 0 && nowTH !== null) {
-            const ratio = nowTH / perf.th_60m;
-            cls = ratio >= 0.98 ? 'perf-good' : ratio >= 0.94 ? 'perf-warn' : 'perf-low';
-        }
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td>${escapeHtml(perf.name.replace('Bitaxe', 'BAxe'))}</td>
-            <td class="${cls}"><b class="${office && office.th_stale ? 'is-stale' : ''}">${metricValue(nowTH, 2)}</b></td>
-            ${mhzCell}
+            <td>${escapeHtml(perf.name)}</td>
+            <td class="${trendClass(nowTH, numeric(perf.th_60m))}"><b class="${office && office.th_stale ? 'is-stale' : ''}">${metricValue(nowTH, 2)}</b></td>
             <td>${fmt(perf.th_60m, 2, '')}</td><td>${fmt(perf.th_12h, 2, '')}</td>
-            <td>${fmt(perf.th_24h, 2, '')}</td>
-            ${tempCell}`;
+            <td>${fmt(perf.th_24h, 2, '')}</td>`;
         rows.appendChild(row);
     });
+    setText('perfUpdated', `TH/s · ${data.updated}`);
+}
 
-    const snapshotCounts = latestThermalCounts;
-    const counts = {STABLE: 0, HOLDING: 0, COOLING: 0, 'MAX COOLING': 0, ...snapshotCounts};
-    el('thermalStrip').innerHTML =
-        `<span class="stable">Stable ${counts.STABLE}</span>&nbsp;&nbsp;` +
-        `<span class="holding">Holding ${counts.HOLDING}</span>&nbsp;&nbsp;` +
-        `<span class="cooling">Cooling ${counts.COOLING}</span>&nbsp;&nbsp;` +
-        `<span class="maxcool">Max ${counts['MAX COOLING']}</span>`;
-    setText('perfUpdated', `Updated: ${data.updated} · rolling averages`);
+const EVENT_CLASS = {STABLE: 'stable', COOLING: 'cooling', 'MAX COOLING': 'maxcool', OFFLINE: 'offline', RECOVERED: 'stable'};
+
+async function loadEvents() {
+    const list = el('eventsList');
+    try {
+        const response = await fetch('/api/events?limit=10', {cache: 'no-store'});
+        if (!response.ok) throw new Error();
+        const events = (await response.json()).events || [];
+        list.innerHTML = events.length ? events.map(event => `
+            <div class="event-row">
+                <span class="event-time">${escapeHtml(event.time)}</span>
+                <b class="event-miner">${escapeHtml(event.miner)}</b>
+                <span class="event-state ${EVENT_CLASS[event.state] || ''}">${escapeHtml(event.state)}</span>
+                <span class="event-message">${escapeHtml(event.message)}</span>
+            </div>`).join('') : '<div class="muted">No thermal events in the recent log.</div>';
+    } catch (error) {
+        list.textContent = 'Events unavailable';
+    }
 }
 
 async function resetAllRunsLogs() {
@@ -464,18 +502,42 @@ async function loadData() {
     const data = await response.json();
     latestMiners = data.miners || [];
     latestThermalCounts = data.thermal_counts || {};
+    const performance = await loadPerformance().catch(error => {
+        console.error('Performance refresh failed:', error);
+        return null;
+    });
     renderMinerDashboard(data);
     renderStrategy(data);
-    await loadPerformance();
+    if (performance) renderPerformance(performance);
 }
 
+const PAGE_HINTS = [
+    'Swipe left for Health & Events',
+    'Swipe right for Fleet · left for Mining',
+    'Swipe right for Health & Events',
+];
+
 const swipe = el('swipeContainer');
-swipe.addEventListener('scroll', () => {
-    const page = Math.round(swipe.scrollLeft / window.innerWidth);
+function currentPage() {
+    return Math.max(0, Math.min(2, Math.round(swipe.scrollLeft / Math.max(1, swipe.clientWidth))));
+}
+
+function updatePageNav() {
+    const page = currentPage();
     for (let index = 0; index < 3; index++) {
-        el(`dot${index + 1}`).classList.toggle('active', page === index);
+        const dot = el(`dot${index + 1}`);
+        dot.classList.toggle('active', page === index);
+        dot.setAttribute('aria-current', page === index ? 'page' : 'false');
     }
-});
+    setText('pageHint', PAGE_HINTS[page]);
+}
+
+function goToPage(index) {
+    swipe.scrollTo({left: index * swipe.clientWidth, behavior: 'smooth'});
+}
+
+swipe.addEventListener('scroll', updatePageNav, {passive: true});
+window.addEventListener('resize', updatePageNav);
 
 async function loadLogDays() {
     const select = el('logDaySelect');
@@ -506,4 +568,6 @@ loadDgbRecoverySetting();
 loadLogDays();
 loadDiscordStatus();
 setInterval(loadDiscordStatus, 60000);
+loadEvents();
+setInterval(loadEvents, 30000);
 setInterval(() => loadData().catch(error => console.error('Dashboard refresh failed:', error)), 10000);
