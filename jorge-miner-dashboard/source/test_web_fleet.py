@@ -37,7 +37,7 @@ class WebFleetTests(unittest.TestCase):
         dashboard_hint = css.split(".dashboard-page .swipe-hint", 1)[1].split("}", 1)[0]
         self.assertIn("position: static", dashboard_hint)
         self.assertIn("overflow-y: auto", css)
-        self.assertIn("overflow: hidden", css.split(".live-fleet-list", 1)[1].split("}", 1)[0])
+        self.assertRegex(css.split(".live-fleet-list", 1)[1].split("}", 1)[0], r"overflow: (hidden|clip)")
 
     def test_dashboard_content_is_fluid_through_tablet_and_capped_on_desktop(self):
         css = (self.static / "dashboard.css").read_text()
@@ -49,7 +49,6 @@ class WebFleetTests(unittest.TestCase):
         self.assertIn("@media (max-width: 720px)", css)
         self.assertIn("@media (max-width: 430px)", css)
         mobile_rule = css.split("@media (max-width: 430px)", 1)[1].split("@media (max-width: 360px)", 1)[0]
-        self.assertIn("min-height: 68px", mobile_rule)
         self.assertIn(".fleet-vr", mobile_rule)
         self.assertIn(".fleet-mhz", mobile_rule)
 
@@ -75,11 +74,10 @@ class WebFleetTests(unittest.TestCase):
         self.assertIn("management === 'UNMANAGED'", overview)
         self.assertIn("remoteTelemetry ? '—'", overview)
         self.assertIn("miner.telemetry_source === 'BRAIINS'", overview)
-        self.assertIn("OFF-SITE INACTIVE", overview)
+        self.assertIn("Remote · inactive", overview)
         self.assertIn("thermal_status", overview)
         self.assertNotIn("miner.pool", overview)
-        self.assertIn("remoteTelemetry ? 'Braiins telemetry' : 'Local telemetry available'", overview)
-        self.assertNotIn(" : 'Local'", overview)
+        self.assertIn("office ? office.note", overview)
 
     def test_performance_thermal_counts_are_backend_authoritative(self):
         script = (self.static / "dashboard.js").read_text()

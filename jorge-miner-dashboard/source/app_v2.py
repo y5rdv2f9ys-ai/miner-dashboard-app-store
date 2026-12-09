@@ -62,7 +62,7 @@ DGB_RECOVERY_INTERVAL = 30
 DGB_RECOVERY_COOLDOWN = 300
 DGB_RECOVERY_LAST_ATTEMPT = {}
 DGB_RECOVERY_COMPLETED = set()
-APP_VERSION = os.environ.get("APP_VERSION", "1.2.36")
+APP_VERSION = os.environ.get("APP_VERSION", "1.2.37")
 BTC_BLOCKS_DB = Path(
     os.environ.get("PUBLIC_POOL_DB_PATH", "/public-pool/public-pool.sqlite")
 )
@@ -1347,59 +1347,119 @@ def read_miner(miner):
             "best_diff": 0
         }
 
-def cleanup_history():
+HISTORY_FIELDS = [
+    "epoch", "timestamp", "miner", "th", "temp",
+    "vr_temp", "freq", "volt", "thermal_state", "source", "online",
+]
+HISTORY_CLEANUP_INTERVAL = 60 * 60
+LAST_HISTORY_CLEANUP = 0
+
+def history_header():
+    try:
+        with open(HISTORY_PATH, "r", newline="") as f:
+            return next(csv.reader(f), None)
+    except (OSError, StopIteration):
+        return None
+
+def cleanup_history(now=None):
+    """Drop rows older than the retention window and upgrade the header.
+
+    Writes to a temp file and swaps it in, so a crash or restart mid-write can
+    never truncate the history. Rows written with the old 5-column header keep
+    their values and get blanks in the new columns.
+    """
     if not os.path.exists(HISTORY_PATH):
         return
 
-    cutoff = time.time() - HISTORY_RETENTION
-    rows = []
-
+    cutoff = (now or time.time()) - HISTORY_RETENTION
+    temp_path = HISTORY_PATH.with_name(f"{HISTORY_PATH.name}.tmp")
     try:
-        with open(HISTORY_PATH, "r", newline="") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
+        with open(HISTORY_PATH, "r", newline="") as source, \
+                open(temp_path, "w", newline="") as output:
+            writer = csv.DictWriter(output, fieldnames=HISTORY_FIELDS, extrasaction="ignore")
+            writer.writeheader()
+            for row in csv.DictReader(source):
                 try:
                     if float(row["epoch"]) >= cutoff:
-                        rows.append(row)
-                except:
+                        writer.writerow({field: row.get(field) or "" for field in HISTORY_FIELDS})
+                except (TypeError, ValueError, KeyError):
                     pass
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temp_path, HISTORY_PATH)
+    except Exception as error:
+        print(f"History cleanup error: {error}", flush=True)
+        try:
+            temp_path.unlink()
+        except OSError:
+            pass
 
-        with open(HISTORY_PATH, "w", newline="") as f:
-            fieldnames = ["epoch", "timestamp", "miner", "th", "temp"]
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-            writer.writerows(rows)
-    except:
-        pass
+def _history_number(value, digits=None):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return ""
+    if not math.isfinite(number) or number < 0:
+        return ""
+    return round(number, digits) if digits is not None else number
+
+def history_row(miner, epoch, timestamp):
+    """One CSV row for a fleet miner; blank means no reading, never 0."""
+    online = bool(miner.get("online"))
+    office = miner.get("office") if isinstance(miner.get("office"), dict) else None
+    source = miner.get("th_source") or miner.get("telemetry_source") or "LOCAL_API"
+    row = {
+        "epoch": epoch,
+        "timestamp": timestamp,
+        "miner": miner["name"],
+        "th": miner.get("th", 0) or 0,
+        "temp": "", "vr_temp": "", "freq": "", "volt": "",
+        "thermal_state": miner.get("thermal_status") or miner.get("status") or "",
+        "source": source,
+        "online": "yes" if online else "no",
+    }
+    if office is not None:
+        # Office Pi readings; stale readings are not written as current values.
+        row["thermal_state"] = office.get("thermal_status") or row["thermal_state"]
+        if not office.get("stale"):
+            row["temp"] = _history_number(office.get("asic_temp"), 2)
+            row["vr_temp"] = _history_number(office.get("vr_temp"), 2)
+            row["freq"] = _history_number(office.get("freq"), 0)
+    elif online and str(miner.get("telemetry_source") or "LOCAL_API").upper() == "LOCAL_API":
+        row["temp"] = _history_number(miner.get("temp"), 2)
+        row["vr_temp"] = _history_number(miner.get("vr_temp"), 2)
+        row["freq"] = _history_number(miner.get("freq"), 0)
+        row["volt"] = _history_number(miner.get("volt"), 0)
+    if isinstance(row["freq"], float):
+        row["freq"] = int(row["freq"])
+    if isinstance(row["volt"], float):
+        row["volt"] = int(row["volt"])
+    return row
 
 def record_history(miners):
-    global LAST_HISTORY_WRITE
+    global LAST_HISTORY_WRITE, LAST_HISTORY_CLEANUP
 
     now = time.time()
     if now - LAST_HISTORY_WRITE < HISTORY_INTERVAL:
         return
 
     LAST_HISTORY_WRITE = now
-    cleanup_history()
+    header = history_header()
+    if header is not None and (header != HISTORY_FIELDS or now - LAST_HISTORY_CLEANUP >= HISTORY_CLEANUP_INTERVAL):
+        cleanup_history(now)
+        LAST_HISTORY_CLEANUP = now
+        header = history_header()
+        if header is not None and header != HISTORY_FIELDS:
+            # Never append new-format rows under an old header; retry next minute.
+            return
 
-    exists = os.path.exists(HISTORY_PATH)
-    timestamp = datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S")
-
+    timestamp = datetime.fromtimestamp(now, TZ).strftime("%Y-%m-%d %H:%M:%S")
     with open(HISTORY_PATH, "a", newline="") as f:
-        fieldnames = ["epoch", "timestamp", "miner", "th", "temp"]
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-
-        if not exists:
+        writer = csv.DictWriter(f, fieldnames=HISTORY_FIELDS)
+        if header is None:
             writer.writeheader()
-
         for m in miners:
-            writer.writerow({
-                "epoch": now,
-                "timestamp": timestamp,
-                "miner": m["name"],
-                "th": m["th"],
-                "temp": m["temp"]
-            })
+            writer.writerow(history_row(m, now, timestamp))
 
 def get_performance(snapshot=None):
     miners = load_miners()

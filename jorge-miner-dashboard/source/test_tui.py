@@ -554,7 +554,7 @@ class TUITests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Active", str(app.screen.query_one("#online-count", Static).render()))
             self.assertIn("Off-site", str(app.screen.query_one("#fleet-scope", Static).render()))
             labels = {str(column.label) for column in table.columns.values()}
-            self.assertEqual(labels, {"State", "Miner", "TH/s", "ASIC", "Thermal"})
+            self.assertEqual(labels, {"State", "Miner", "TH/s", "ASIC", "VR", "MHz", "Thermal", "Pool"})
 
     async def test_overview_uses_backend_summary_without_recalculation(self):
         snapshot = dict(SNAPSHOT)
@@ -653,7 +653,7 @@ class TUITests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Braiins", str(app.screen.query_one("#allocation", Static).render()))
             self.assertIn("OFF-SITE", str(app.screen.query_one("#pool-workers", Static).render()))
             await pilot.press("7")
-            self.assertIn("APPLICATION", str(app.screen.query_one("#system-content", Static).render()))
+            self.assertIn("APPLICATION", str(app.screen.query_one("#system-application", Static).render()))
 
         minimal = {"miners": [{}], "system_status": {}, "performance_data": {}, "thermal_data": {},
                    "pools_data": {}, "events_data": {}}
@@ -722,7 +722,8 @@ class TUITests(unittest.IsolatedAsyncioTestCase):
 
     async def test_offsite_miners_show_unmanaged_without_fake_telemetry(self):
         app = MinerDashboardApp(FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
+        # The Location column is shown on wide terminals (>= 145 columns).
+        async with app.run_test(size=(150, 35)) as pilot:
             await pilot.press("2")
             table = app.screen.query_one(DataTable)
             row = [str(cell) for cell in table.get_row("Remote-S21")]

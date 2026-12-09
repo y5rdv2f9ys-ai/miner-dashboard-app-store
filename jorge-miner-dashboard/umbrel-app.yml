@@ -2,7 +2,7 @@ manifestVersion: 1
 id: jorge-miner-dashboard
 category: bitcoin
 name: Jorge Miner Dashboard
-version: "1.2.36"
+version: "1.2.37"
 tagline: Monitor and manage your Bitcoin mining fleet
 icon: https://raw.githubusercontent.com/y5rdv2f9ys-ai/miner-dashboard-app-store/main/jorge-miner-dashboard/dashboard-icon.png
 description: >-
@@ -25,8 +25,9 @@ torOnly: false
 submitter: Jorge
 submission: https://github.com/y5rdv2f9ys-ai/miner-dashboard-app-store
 releaseNotes: >-
-  The office miners (Bitaxe8, NQaxe, NOctaxe) now take their hashrate (TH/s) from
-  the Office Pi, the same kind of device-reported number the home miners get from
-  their own API, on every page: Live Fleet, Performance, Strategy and page 3.
-  If the Office Pi data is stale, TH falls back to the Braiins 60-minute average
-  and is shown in gray.
+  The miner history now records more detail for every miner, including the
+  office miners: VR temperature, MHz, voltage, thermal state, data source and
+  online status. Offline readings are left blank instead of 0, the office
+  miners' temperatures are now saved, and old history is cleaned up hourly in
+  a crash-safe way. Every release now runs the full test suite, including new
+  thermal manager safety tests, before it is built.
