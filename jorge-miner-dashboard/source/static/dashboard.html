@@ -46,7 +46,13 @@
     </div>
     <div class="footer" style="margin-top:8px;">
         Auto refresh every 10 seconds<br>
-        <a class="download-link" href="/download-log">Download miner log</a>
+        <span class="log-download">
+            <label for="logDaySelect">Miner log</label>
+            <select id="logDaySelect" aria-label="Choose which day of the miner log to download">
+                <option value="">All 7 days</option>
+            </select>
+            <a class="download-link" id="downloadLogLink" href="/download-log" download>Download</a>
+        </span>
     </div>
     <div class="dashboard-actions">
         <button class="discord-test-btn" type="button" onclick="sendDiscordTest()">Send Discord Test</button>
@@ -76,7 +82,7 @@
             <span class="maxcool">Max 0</span>
         </div>
     </div>
-    <button class="reset-all-btn" onclick="resetAllRunsLogs()">Clear 24h History + Thermal Log</button>
+    <button class="reset-all-btn" onclick="resetAllRunsLogs()">Clear History + Miner Log</button>
     <div class="swipe-hint">Swipe right for Dashboard · Swipe left for Mining</div>
 </section>
 

@@ -341,7 +341,7 @@ async function loadPerformance() {
 }
 
 async function resetAllRunsLogs() {
-    if (!confirm('Clear performance history, mining run counters, and the thermal log? Miner settings, thermal settings, Discord config, and live current odds will not be changed.')) return;
+    if (!confirm('Clear the 7-day performance history, mining run counters, and all 7 days of the miner log? Miner settings, thermal settings, Discord config, and live current odds will not be changed.')) return;
     const response = await fetch('/reset_all_runs_logs', {method: 'POST'});
     if (!response.ok) {
         alert('Could not clear history and thermal log.');
@@ -435,6 +435,31 @@ swipe.addEventListener('scroll', () => {
     }
 });
 
+async function loadLogDays() {
+    const select = el('logDaySelect');
+    const link = el('downloadLogLink');
+    if (!select || !link) return;
+    const updateLink = () => {
+        link.href = select.value ? `/download-log?day=${encodeURIComponent(select.value)}` : '/download-log';
+    };
+    select.addEventListener('change', updateLink);
+    try {
+        const response = await fetch('/api/logs', { cache: 'no-store' });
+        const data = await response.json();
+        const days = (data.days || []).slice().reverse();
+        days.forEach(day => {
+            const option = document.createElement('option');
+            option.value = day.date;
+            option.textContent = `${day.date} · ${(day.bytes / 1048576).toFixed(1)} MB`;
+            select.appendChild(option);
+        });
+    } catch (error) {
+        console.error('Log list failed:', error);
+    }
+    updateLink();
+}
+
 loadData().catch(error => console.error('Dashboard refresh failed:', error));
 loadDgbRecoverySetting();
+loadLogDays();
 setInterval(() => loadData().catch(error => console.error('Dashboard refresh failed:', error)), 10000);

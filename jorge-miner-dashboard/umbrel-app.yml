@@ -2,7 +2,7 @@ manifestVersion: 1
 id: jorge-miner-dashboard
 category: bitcoin
 name: Jorge Miner Dashboard
-version: "1.2.37"
+version: "1.2.38"
 tagline: Monitor and manage your Bitcoin mining fleet
 icon: https://raw.githubusercontent.com/y5rdv2f9ys-ai/miner-dashboard-app-store/main/jorge-miner-dashboard/dashboard-icon.png
 description: >-
@@ -25,9 +25,10 @@ torOnly: false
 submitter: Jorge
 submission: https://github.com/y5rdv2f9ys-ai/miner-dashboard-app-store
 releaseNotes: >-
-  The miner history now records more detail for every miner, including the
-  office miners: VR temperature, MHz, voltage, thermal state, data source and
-  online status. Offline readings are left blank instead of 0, the office
-  miners' temperatures are now saved, and old history is cleaned up hourly in
-  a crash-safe way. Every release now runs the full test suite, including new
-  thermal manager safety tests, before it is built.
+  The miner log is now kept as one file per day and files older than 7 days
+  are deleted automatically. Every line has a timestamp, home miner lines show
+  the pool each miner reports, and the office miners (Bitaxe8, NQaxe, NOctaxe)
+  are logged from the Office Pi with their Braiins pool hashrate. Download one
+  day or all 7 days from the dashboard. On first start, the old single log is
+  trimmed to its last 7 days. Also fixes the Thermal column being cut off on
+  large phones and folded foldables (431-540 px wide).

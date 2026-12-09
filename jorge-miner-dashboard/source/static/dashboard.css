@@ -204,6 +204,24 @@ h1 {
     .fleet-mhz { display: none; }
 }
 
+/* Large phones and the folded iPhone Duo (431-540px): the 7-column layout
+   above does not fit, so use the compact phone style and drop only VR. */
+@media (min-width: 431px) and (max-width: 540px) {
+    .live-fleet-head,
+    .live-fleet-row {
+        grid-template-columns: 40px minmax(88px, 1fr) 72px 46px 44px 76px;
+        column-gap: 6px;
+        padding-left: 8px;
+        padding-right: 8px;
+    }
+    .live-fleet-head { font-size: 11px; }
+    .live-fleet-row { font-size: 13px; }
+    .fleet-miner small { font-size: 10px; }
+    .fleet-hash b { font-size: 15px; }
+    .live-fleet-head span:nth-child(5),
+    .fleet-vr { display: none; }
+}
+
 @media (max-width: 360px) {
     .live-fleet-head,
     .live-fleet-row {
@@ -335,6 +353,25 @@ h1 {
     color: #ffd84d;
     text-decoration: none;
     font-weight: bold;
+}
+
+.log-download {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.log-download select {
+    background: #151515;
+    color: #e5e5e5;
+    border: 1px solid #3a3a3a;
+    border-radius: 8px;
+    padding: 4px 6px;
+    font-size: 13px;
+    max-width: 100%;
 }
 
 .pool-page {

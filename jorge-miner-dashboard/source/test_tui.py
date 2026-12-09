@@ -504,8 +504,7 @@ Bitaxe002 | ERROR reading stats: timeout
 AvalonQ | worker inactive
 NQaxe | SKIP thermal lock (benchmark:bench_001)
 """
-        with patch.object(app_v2, "LOG_PATH") as path:
-            path.open.return_value.__enter__.return_value = io.BytesIO(content)
+        with patch.object(app_v2.MINER_LOG, "tail_text", return_value=content.decode().splitlines()):
             events = app_v2.recent_thermal_events(20)
         self.assertEqual([event["state"] for event in events],
                          ["OFFLINE", "STABLE", "MAX COOLING", "COOLING"])
@@ -513,6 +512,19 @@ NQaxe | SKIP thermal lock (benchmark:bench_001)
         self.assertEqual(sum(event["state"] == "COOLING" for event in events), 1)
         self.assertFalse(any(event["miner"] == "AvalonQ" for event in events))
         self.assertFalse(any("Temp 61.5" in event["raw_message"] for event in events))
+
+    def test_recent_events_read_timestamped_daily_lines(self):
+        lines = [
+            "==== THERMAL MODE 2026-12-09 08:00:00 ====",
+            "2026-12-09 08:00:01 | Bitaxe6 | Temp 68.1°C | VR 70.0°C | Freq 550 | Pool sha256.unmineable.com:3333",
+            "2026-12-09 08:00:01 | Bitaxe6 | HOT -> reducing",
+            "2026-12-09 08:05:00 | Bitaxe8 | OFF-SITE Office Pi | Temp 70.3°C | Step COOLING (1/3)",
+            "2026-12-09 09:15:42 | Bitaxe6 | COOL -> restoring",
+        ]
+        with patch.object(app_v2.MINER_LOG, "tail_text", return_value=lines):
+            events = app_v2.recent_thermal_events(20)
+        self.assertEqual([(e["time"], e["state"], e["miner"]) for e in events],
+                         [("09:15", "STABLE", "Bitaxe6"), ("08:00", "COOLING", "Bitaxe6")])
 
     def test_events_endpoint_caps_limit(self):
         handler = app_v2.Handler.__new__(app_v2.Handler)

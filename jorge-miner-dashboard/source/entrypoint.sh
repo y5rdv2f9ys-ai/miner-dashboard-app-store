@@ -14,6 +14,6 @@ if [ ! -e "$data_dir/active_mining_runs.json" ]; then
     printf '{}\n' > "$data_dir/active_mining_runs.json"
 fi
 
-touch "$data_dir/miner_thermal_mode.log"
+mkdir -p "$data_dir/logs"
 
 exec "$@"

@@ -6,6 +6,7 @@ import os
 import math
 import time
 import threading
+import re
 import secrets
 import socket
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +20,7 @@ from zoneinfo import ZoneInfo
 
 from discord_alerts import DiscordAlertManager
 from miner_api import get_system_info, normalized_stats
+from miner_log import DailyLog, parse_line_time
 from office_status import OfficeStatusClient, apply_office_status
 
 APP_DIR = Path(__file__).resolve().parent
@@ -30,7 +32,8 @@ PORT = int(os.environ.get("MINER_DASHBOARD_PORT", "5056"))
 REQUEST_TIMEOUT = 3
 FREQUENCY_TOLERANCE_MHZ = int(os.environ.get("THERMAL_FREQUENCY_TOLERANCE_MHZ", "10"))
 TZ = ZoneInfo("America/Tegucigalpa")
-LOG_PATH = DATA_DIR / "miner_thermal_mode.log"
+MINER_LOG = DailyLog(DATA_DIR, TZ)
+BRAIINS_WORKERS_CACHE_PATH = DATA_DIR / "braiins_workers_cache.json"
 HISTORY_PATH = DATA_DIR / "history_v2.csv"
 HISTORY_INTERVAL = 60
 HISTORY_RETENTION = 7 * 24 * 60 * 60
@@ -62,7 +65,7 @@ DGB_RECOVERY_INTERVAL = 30
 DGB_RECOVERY_COOLDOWN = 300
 DGB_RECOVERY_LAST_ATTEMPT = {}
 DGB_RECOVERY_COMPLETED = set()
-APP_VERSION = os.environ.get("APP_VERSION", "1.2.37")
+APP_VERSION = os.environ.get("APP_VERSION", "1.2.38")
 BTC_BLOCKS_DB = Path(
     os.environ.get("PUBLIC_POOL_DB_PATH", "/public-pool/public-pool.sqlite")
 )
@@ -896,7 +899,8 @@ def application_diagnostics(snapshot=None):
         "history": {**file_metadata(HISTORY_PATH), "updated": iso_timestamp(file_metadata(HISTORY_PATH)["updated_epoch"])},
         "storage": {
             "history_bytes": file_metadata(HISTORY_PATH)["size_bytes"],
-            "thermal_log_bytes": file_metadata(LOG_PATH)["size_bytes"],
+            "thermal_log_bytes": MINER_LOG.total_bytes(),
+            "log_days": len(MINER_LOG.files()),
         },
         "office_status": OFFICE_STATUS.diagnostics(),
     }
@@ -1035,26 +1039,17 @@ def normalized_braiins_workers(fleet, braiins=None):
 def recent_thermal_events(limit=100, max_bytes=65536):
     """Return meaningful operational miner state transitions, newest first."""
     limit = max(1, min(int(limit), 200))
-    try:
-        with LOG_PATH.open("rb") as stream:
-            stream.seek(0, os.SEEK_END)
-            size = stream.tell()
-            stream.seek(max(0, size - max_bytes))
-            data = stream.read(max_bytes)
-    except OSError:
-        return []
-
-    lines = data.decode("utf-8", errors="replace").splitlines()
-    if size > max_bytes and lines:
-        lines = lines[1:]
+    lines = MINER_LOG.tail_text(max_bytes)
     events = []
     current_time = "—"
     last_state = {}
     header_prefix = "==== THERMAL MODE "
     for line in lines:
-        message = line.strip()
+        stamp, message = parse_line_time(line.strip())
         if not message:
             continue
+        if stamp:
+            current_time = stamp[11:16]
         if message.startswith(header_prefix):
             stamp = message[len(header_prefix):].split(" ====", 1)[0].strip()
             try:
@@ -1144,6 +1139,15 @@ def fetch_braiins_stats():
             "daily_rewards": rewards,
         }
         BRAIINS_CACHE.update({"timestamp": now, "data": result})
+        try:
+            # Hashrates only (no token, no rewards) for the office lines in the miner log.
+            write_json_file(BRAIINS_WORKERS_CACHE_PATH, {
+                "fetched_at": now,
+                "workers": [{key: worker[key] for key in ("name", "state", "hash_rate_5m_th", "hash_rate_60m_th")}
+                            for worker in workers],
+            })
+        except OSError:
+            pass
         return result
     except Exception as e:
         print(f"Braiins API error: {e}", flush=True)
@@ -2071,11 +2075,7 @@ def dgb_recovery_tick(now=None):
             return
         else:
             DGB_RECOVERY_COMPLETED.add(pause_id)
-            try:
-                with LOG_PATH.open("a") as stream:
-                    stream.write(f"==== THERMAL MODE {datetime.now(TZ):%Y-%m-%d %H:%M:%S} ====\nDGB Core | AUTO RESUMED AFTER UNCLEAN SHUTDOWN\n")
-            except OSError:
-                pass
+            MINER_LOG.log("DGB Core | AUTO RESUMED AFTER UNCLEAN SHUTDOWN")
 
 
 def dgb_recovery_loop():
@@ -2291,7 +2291,7 @@ class Handler(BaseHTTPRequestHandler):
                     LAST_HISTORY_WRITE = 0
 
                 try:
-                    LOG_PATH.write_text("")
+                    MINER_LOG.clear()
                 except Exception:
                     pass
 
@@ -2470,27 +2470,44 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
 
-        if self.path == "/download-log":
-            try:
-                with open(LOG_PATH, "rb") as f:
-                    body = f.read()
+        if parsed.path == "/api/logs":
+            self.send_json(200, {"days": MINER_LOG.summary(), "retention_days": MINER_LOG.retention_days})
+            return
 
-                self.send_response(200)
-                self.send_header("Content-Type", "text/plain; charset=utf-8")
-                self.send_header("Content-Disposition", "attachment; filename=miner_thermal_mode.log")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+        if parsed.path == "/download-log":
+            day = (parse_qs(parsed.query).get("day") or [""])[0].strip()
+            if day and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+                self.send_json(400, {"error": "day must be YYYY-MM-DD"})
                 return
-
-            except Exception as e:
-                body = str(e).encode("utf-8")
-                self.send_response(500)
-                self.send_header("Content-Type", "text/plain; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                return
+            paths = MINER_LOG.iter_files(day or None)
+            sizes = []
+            for path in paths:
+                try:
+                    sizes.append((path, path.stat().st_size))
+                except OSError:
+                    pass
+            name = f"miner_log_{day}.log" if day else "miner_log_last_7_days.log"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", f"attachment; filename={name}")
+            self.send_header("Content-Length", str(sum(size for _, size in sizes)))
+            self.end_headers()
+            for path, size in sizes:
+                # Stream in chunks; never load the whole log into memory.
+                remaining = size
+                try:
+                    with path.open("rb") as stream:
+                        while remaining > 0:
+                            chunk = stream.read(min(65536, remaining))
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                            remaining -= len(chunk)
+                except OSError:
+                    pass
+                if remaining > 0:
+                    self.wfile.write(b"\n" * remaining)  # keep Content-Length honest
+            return
 
         self.send_response(404)
         self.end_headers()

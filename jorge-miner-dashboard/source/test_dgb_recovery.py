@@ -18,7 +18,8 @@ class DgbRecoveryTests(unittest.TestCase):
         self.log = Path(self.directory.name) / "thermal.log"
         self.token = Path(self.directory.name) / "bridge-token"
         self.settings_patch = patch.object(app, "DGB_RECOVERY_SETTINGS_PATH", self.settings)
-        self.log_patch = patch.object(app, "LOG_PATH", self.log)
+        self.miner_log = app.DailyLog(self.directory.name, app.TZ)
+        self.log_patch = patch.object(app, "MINER_LOG", self.miner_log)
         self.token_patch = patch.object(app, "DGB_RECOVERY_TOKEN_PATH", self.token)
         self.settings_patch.start()
         self.log_patch.start()
@@ -91,7 +92,9 @@ class DgbRecoveryTests(unittest.TestCase):
             with self.subTest(status=status), patch.object(app, "dgb_recovery_request", side_effect=[status, None]) as request:
                 app.dgb_recovery_tick(index * 1000)
                 self.assertEqual(request.call_count, 1 + expected)
-        self.assertIn("DGB Core | AUTO RESUMED AFTER UNCLEAN SHUTDOWN", self.log.read_text())
+        logged = "".join(path.read_text() for path in self.miner_log.iter_files())
+        self.assertIn("DGB Core | AUTO RESUMED AFTER UNCLEAN SHUTDOWN", logged)
+        self.assertRegex(logged, r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \| DGB Core")
         self.assertEqual(app.recent_thermal_events()[0]["message"], "DGB Core automatically resumed after unclean shutdown")
 
     def test_unavailable_and_409_are_safe(self):
