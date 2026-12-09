@@ -2,7 +2,7 @@ manifestVersion: 1
 id: jorge-miner-dashboard
 category: bitcoin
 name: Jorge Miner Dashboard
-version: "1.2.41"
+version: "1.2.42"
 tagline: Monitor and manage your Bitcoin mining fleet
 icon: https://raw.githubusercontent.com/y5rdv2f9ys-ai/miner-dashboard-app-store/main/jorge-miner-dashboard/dashboard-icon.png
 description: >-
@@ -25,9 +25,8 @@ torOnly: false
 submitter: Jorge
 submission: https://github.com/y5rdv2f9ys-ai/miner-dashboard-app-store
 releaseNotes: >-
-  Pages 1 and 2 are merged. Fleet shows every miner live with its 24h
-  average and a color for how it compares with the last hour. The new Health
-  & Events page shows system status, thermal counts, recent thermal events,
-  hashrate averages, the miner log and Discord setup. The swipe hint and page
-  dots now sit in their own bar at the bottom and never cover the page; tap a
-  dot to jump to that page.
+  Off-site miners now get their pool from the Office Pi, which reads each
+  miner's pool server, port and fallback state directly. The Mining page,
+  the Miners page and Discord pool-change alerts now cover the office
+  miners too. If the Office Pi data is missing or stale, the dashboard falls
+  back to Braiins worker activity as before.

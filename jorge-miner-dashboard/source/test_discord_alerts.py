@@ -289,6 +289,11 @@ class DiscordAlertTests(unittest.TestCase):
         self.assertEqual([item[0] for item in self.sent],
                          ["Fallback pool: Bitaxe9", "Main pool restored: Bitaxe9"])
 
+    def test_office_pi_pool_source_alerts(self):
+        self.clock.advance(400)
+        self.run_pool(self.pooled("Braiins", source="OFFICE_PI"), *[self.pooled("unMineable", source="OFFICE_PI")] * 4)
+        self.assertEqual([item[0] for item in self.sent], ["Pool changed: Bitaxe9"])
+
     def test_guessed_pool_sources_are_ignored(self):
         self.clock.advance(400)
         self.run_pool(self.pooled("Umbrel Solo"), *[self.pooled("Braiins", source="CONFIG")] * 5,

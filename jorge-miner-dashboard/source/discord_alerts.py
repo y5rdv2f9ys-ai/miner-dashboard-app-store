@@ -28,7 +28,7 @@ DEFAULT_CONFIG = {
 WEBHOOK_RE = re.compile(r"^https://(discord\.com|discordapp\.com|ptb\.discord\.com|canary\.discord\.com)"
                         r"/api/webhooks/\d{5,25}/[A-Za-z0-9_\-]{20,100}$")
 # Pool sources that come from the miner itself (not a guess while it is offline).
-LIVE_POOL_SOURCES = {"MINER", "BRAIINS"}
+LIVE_POOL_SOURCES = {"MINER", "OFFICE_PI", "BRAIINS"}
 
 
 class DiscordAlertManager:

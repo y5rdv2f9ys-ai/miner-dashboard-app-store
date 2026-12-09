@@ -22,7 +22,7 @@ from discord_alerts import DiscordAlertManager
 from miner_api import get_system_info, normalized_stats
 from miner_log import DailyLog, parse_line_time
 from office_status import OfficeStatusClient, apply_office_status
-from pool_detection import PROFILES, detect_pool
+from pool_detection import PROFILES, detect_office_pool, detect_pool
 
 APP_DIR = Path(__file__).resolve().parent
 APP_START_TIME = time.time()
@@ -70,7 +70,7 @@ DGB_RECOVERY_INTERVAL = 30
 DGB_RECOVERY_COOLDOWN = 300
 DGB_RECOVERY_LAST_ATTEMPT = {}
 DGB_RECOVERY_COMPLETED = set()
-APP_VERSION = os.environ.get("APP_VERSION", "1.2.41")
+APP_VERSION = os.environ.get("APP_VERSION", "1.2.42")
 BTC_BLOCKS_DB = Path(
     os.environ.get("PUBLIC_POOL_DB_PATH", "/public-pool/public-pool.sqlite")
 )
@@ -937,7 +937,8 @@ def apply_pool_detection(fleet, now=None):
     """Set each row's effective pool from what the miner reports.
 
     Order: the miner's own stratum report; the last report seen in the past
-    24h (miner offline); an active Braiins worker (office / Braiins rows);
+    24h (miner offline); the Office Pi's report of the miner's pool (fresh
+    data only); an active Braiins worker (office / Braiins rows);
     finally the configured pool. The configured pool is kept as
     pool_configured and a mismatch is flagged for the Miners page.
     """
@@ -953,6 +954,12 @@ def apply_pool_detection(fleet, now=None):
             cached, seen = LAST_DETECTED_POOL[name]
             if now - seen <= DETECTED_POOL_MAX_AGE:
                 detected, source = cached, "MINER_LAST_SEEN"
+        if detected is None:
+            # Off-site miners: the pool the Office Pi read from the miner itself.
+            office = row.get("office") if isinstance(row.get("office"), dict) else {}
+            detected = detect_office_pool(office.get("pool_report"), POOL_ALIASES)
+            if detected:
+                source = "OFFICE_PI"
         if detected is None:
             worker = row.get("braiins_worker") if isinstance(row.get("braiins_worker"), dict) else {}
             try:

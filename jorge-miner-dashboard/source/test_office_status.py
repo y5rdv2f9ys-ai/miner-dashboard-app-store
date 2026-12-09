@@ -89,6 +89,22 @@ class OfficeStatusTests(unittest.TestCase):
         self.assertIsNone(fleet["NOctaxe"]["office"]["vr_temp"])  # missing
         self.assertFalse(fleet["Bitaxe8"]["office"]["stale"])
 
+    def test_pool_report_passes_through_only_when_fresh(self):
+        data = payload()
+        data["miners"][0].update({"pool_host": "stratum.braiins.com", "pool_port": 3333,
+                                  "pool_fallback": False, "pool_worker": "Bitaxe8", "stratumUser": "acct.Bitaxe8"})
+        client = self.client(data)
+        client.fetch_once()
+        fleet = {row["name"]: row for row in apply_office_status(fleet_rows(), client.state())}
+        self.assertEqual(fleet["Bitaxe8"]["office"]["pool_report"],
+                         {"pool_host": "stratum.braiins.com", "pool_port": 3333,
+                          "pool_fallback": False, "pool_worker": "Bitaxe8"})
+        self.assertIsNone(fleet["NQaxe"]["office"]["pool_report"])  # older feed: no fields
+        stale = self.client(dict(data, updated_unix=NOW - 3600))
+        stale.fetch_once()
+        fleet = {row["name"]: row for row in apply_office_status(fleet_rows(), stale.state())}
+        self.assertIsNone(fleet["Bitaxe8"]["office"]["pool_report"])
+
     def test_step_mapping(self):
         for step, label in (("BASE", "STABLE"), ("COOLING", "COOLING"),
                             ("REDUCED", "COOLING"), ("MAX COOLING", "MAX COOLING")):

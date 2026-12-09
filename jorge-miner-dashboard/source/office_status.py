@@ -250,6 +250,10 @@ def apply_office_status(fleet, state):
             "note": note,
             "step": (entry or {}).get("step"),
             "control": (entry or {}).get("control"),
+            # Pool report from the Pi (1.2.42+ feed); ignored while stale.
+            "pool_report": None if stale or not (entry or {}).get("pool_host") else {
+                key: entry.get(key) for key in ("pool_host", "pool_port", "pool_fallback", "pool_worker")
+            },
         }
         item["management"] = "OFFICE_PI"
         item["thermal_status"] = thermal

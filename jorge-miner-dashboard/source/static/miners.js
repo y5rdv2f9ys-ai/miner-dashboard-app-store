@@ -77,7 +77,8 @@ function detectedPoolPanel(miner) {
             : '<div class="pool-detect muted">Pool not detected yet (miner offline or not reporting).</div>';
     }
     const server = detected.host ? `${detected.host}:${detected.port ?? ''}` : 'Braiins worker activity';
-    const sourceNote = miner.pool_source === 'MINER_LAST_SEEN' ? ' · last seen (miner offline)' : '';
+    const sourceNote = miner.pool_source === 'MINER_LAST_SEEN' ? ' · last seen (miner offline)'
+        : miner.pool_source === 'OFFICE_PI' ? ' · via Office Pi' : '';
     const fallback = detected.fallback ? ' · <b class="warn">ON FALLBACK POOL</b>' : '';
     let action = '';
     if (!detected.known && detected.host) {

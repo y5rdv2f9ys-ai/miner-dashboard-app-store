@@ -90,6 +90,30 @@ def profile_for(host, port, local_overrides=None):
     return None
 
 
+def detect_office_pool(entry, local_overrides=None):
+    """Detected pool from an Office Pi feed entry (pool_host/port/fallback/worker), or None.
+
+    The Pi sends only the active server, its port, the fallback flag and the
+    worker name (never the stratum user or password).
+    """
+    if not isinstance(entry, dict):
+        return None
+    host = str(entry.get("pool_host") or "").strip()
+    if not host:
+        return None
+    worker = str(entry.get("pool_worker") or "").strip()[:48]
+    fallback = _truthy(entry.get("pool_fallback"))
+    prefix = "fallbackStratum" if fallback else "stratum"
+    detected = detect_pool({
+        "isUsingFallbackStratum": fallback,
+        f"{prefix}URL": host,
+        f"{prefix}Port": entry.get("pool_port"),
+    }, local_overrides)
+    if detected:
+        detected["worker"] = worker
+    return detected
+
+
 def detect_pool(info, local_overrides=None):
     """Return the detected pool for one miner's /api/system/info, or None."""
     if not isinstance(info, dict):

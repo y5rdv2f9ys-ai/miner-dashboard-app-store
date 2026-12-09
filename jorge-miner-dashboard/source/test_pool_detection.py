@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import app_v2
-from pool_detection import coin_from_address, detect_pool, worker_from_user
+from pool_detection import coin_from_address, detect_office_pool, detect_pool, worker_from_user
 
 BTC_ADDR = "bc1qexampleexampleexampleexampleexample0"
 BCH_ADDR = "qq04xrcpzwvw2gjpxh653txnm9qaq9fesuq652e4wn"
@@ -121,6 +121,38 @@ class ApplyPoolDetectionTests(unittest.TestCase):
                      braiins_worker={"hash_rate_5m_th": 4.0, "hash_rate_60m_th": 5.6})]
         app_v2.apply_pool_detection(fleet)
         self.assertEqual((fleet[0]["pool"], fleet[0]["pool_source"]), ("Braiins", "BRAIINS"))
+
+    def office_row(self, report, **extra):
+        return row("NQaxe", "Braiins", telemetry_source="BRAIINS", location_scope="OFF-SITE",
+                   office={"stale": report is None, "pool_report": report}, **extra)
+
+    def test_office_pi_report_is_used_for_offsite_miners(self):
+        fleet = [self.office_row({"pool_host": "sha256.unmineable.com", "pool_port": 3333,
+                                  "pool_fallback": False, "pool_worker": "NQaxe"},
+                                 braiins_worker={"hash_rate_5m_th": 0, "hash_rate_60m_th": 3.0})]
+        app_v2.apply_pool_detection(fleet)
+        r = fleet[0]
+        self.assertEqual((r["pool"], r["pool_source"], r["pool_mismatch"]), ("unMineable", "OFFICE_PI", True))
+        self.assertEqual(r["pool_detected"]["worker"], "NQaxe")
+        self.assertEqual(r["pool_detected"]["host"], "sha256.unmineable.com")
+
+    def test_office_pi_fallback_flag(self):
+        fleet = [self.office_row({"pool_host": "stratum.braiins.com", "pool_port": 3333,
+                                  "pool_fallback": True, "pool_worker": "NQaxe"})]
+        app_v2.apply_pool_detection(fleet)
+        self.assertEqual((fleet[0]["pool"], fleet[0]["pool_fallback"]), ("Braiins", True))
+
+    def test_without_office_report_braiins_activity_is_still_used(self):
+        fleet = [self.office_row(None, braiins_worker={"hash_rate_5m_th": 4.0, "hash_rate_60m_th": 5.6})]
+        app_v2.apply_pool_detection(fleet)
+        self.assertEqual((fleet[0]["pool"], fleet[0]["pool_source"]), ("Braiins", "BRAIINS"))
+
+    def test_detect_office_pool_handles_bad_input(self):
+        self.assertIsNone(detect_office_pool(None))
+        self.assertIsNone(detect_office_pool({"pool_host": None}))
+        self.assertIsNone(detect_office_pool({"pool_host": "  "}))
+        detected = detect_office_pool({"pool_host": "stratum+tcp://us1.letsmine.it:3432", "pool_worker": "x" * 99})
+        self.assertEqual((detected["name"], detected["port"], len(detected["worker"])), ("LetsMine Solo", 3432, 48))
 
     def test_nothing_detected_falls_back_to_config(self):
         fleet = [row("New", "", online=False, th=0)]
