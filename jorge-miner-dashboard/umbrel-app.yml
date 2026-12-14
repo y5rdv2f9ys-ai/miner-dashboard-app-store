@@ -2,7 +2,7 @@ manifestVersion: 1
 id: jorge-miner-dashboard
 category: bitcoin
 name: Jorge Miner Dashboard
-version: "1.2.42"
+version: "1.2.43"
 tagline: Monitor and manage your Bitcoin mining fleet
 icon: https://raw.githubusercontent.com/y5rdv2f9ys-ai/miner-dashboard-app-store/main/jorge-miner-dashboard/dashboard-icon.png
 description: >-
@@ -25,8 +25,9 @@ torOnly: false
 submitter: Jorge
 submission: https://github.com/y5rdv2f9ys-ai/miner-dashboard-app-store
 releaseNotes: >-
-  Off-site miners now get their pool from the Office Pi, which reads each
-  miner's pool server, port and fallback state directly. The Mining page,
-  the Miners page and Discord pool-change alerts now cover the office
-  miners too. If the Office Pi data is missing or stale, the dashboard falls
-  back to Braiins worker activity as before.
+  Fixes the desktop layout. The Health & Events page now sits centered
+  instead of at the left edge, and the Mining page no longer shows beside
+  it. On desktop the dashboard scales itself to the window, whatever the
+  screen resolution or browser zoom: content uses the full width and the
+  Fleet table grows to fill the screen height. Phones and tablets are
+  unchanged.

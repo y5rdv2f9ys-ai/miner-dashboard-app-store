@@ -509,6 +509,7 @@ async function loadData() {
     renderMinerDashboard(data);
     renderStrategy(data);
     if (performance) renderPerformance(performance);
+    scheduleLayoutFit();
 }
 
 const PAGE_HINTS = [
@@ -536,8 +537,72 @@ function goToPage(index) {
     swipe.scrollTo({left: index * swipe.clientWidth, behavior: 'smooth'});
 }
 
+// Desktop layout (1.2.43): fit the content to any window size or browser zoom.
+// The Fleet page is scaled until it fills the screen height (bounded by the
+// width), and the content uses ~94% of the width. Phones and narrow tablets
+// keep their fixed layouts. The CSS side is the "Desktop" block in dashboard.css.
+const DESKTOP_MIN_WIDTH = 1000;
+const UI_ZOOM_MAX = 2.4;
+const UI_ZOOM_STEP = 0.05;
+const MINING_EXTRA_ZOOM = 1.25;
+const NAV_BASE_HEIGHT = 52;  // --nav-height in dashboard.css, before zoom
+const NAV_MARGIN = 14;       // space kept between the last row and the bar
+const LAYOUT_VARS = ['--ui-zoom', '--content-px', '--content-gutter', '--mining-zoom', '--mining-content-px'];
+
+function fleetNaturalHeight(page, zoom) {
+    const kids = [...page.children].filter(kid => kid.getBoundingClientRect().height > 0);
+    if (!kids.length) return 0;
+    const top = Math.min(...kids.map(kid => kid.getBoundingClientRect().top));
+    const bottom = Math.max(...kids.map(kid => kid.getBoundingClientRect().bottom));
+    return (bottom - top) / zoom;
+}
+
+function fitDesktopLayout() {
+    const root = document.documentElement.style;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    if (width < DESKTOP_MIN_WIDTH) {
+        LAYOUT_VARS.forEach(name => root.removeProperty(name));
+        return;
+    }
+    const content = Math.round(width * 0.94);
+    const current = parseFloat(root.getPropertyValue('--ui-zoom')) || 1;
+    const fleet = document.querySelector('.dashboard-page');
+    const style = getComputedStyle(fleet);
+    const natural = fleetNaturalHeight(fleet, current);
+    let zoom = current;
+    if (natural > 0) {
+        // The bottom bar grows with the zoom too (CSS --nav-height), so solve
+        // natural*z + NAV_BASE_HEIGHT*z <= height - top padding - NAV_MARGIN.
+        const room = height - parseFloat(style.paddingTop) - NAV_MARGIN;
+        const fit = Math.min(room / (natural + NAV_BASE_HEIGHT), width / 1100) * 0.98;
+        const stepped = Math.floor(fit / UI_ZOOM_STEP) * UI_ZOOM_STEP;
+        const target = Math.max(1, Math.min(UI_ZOOM_MAX, stepped));
+        // Ignore changes smaller than one step so a refresh never makes it jitter.
+        if (Math.abs(target - current) >= UI_ZOOM_STEP - 0.001) zoom = target;
+    }
+    const miningZoom = zoom * MINING_EXTRA_ZOOM;
+    root.setProperty('--ui-zoom', zoom.toFixed(2));
+    root.setProperty('--content-px', `${(content / zoom).toFixed(1)}px`);
+    root.setProperty('--content-gutter', `${((width - content) / 2).toFixed(1)}px`);
+    root.setProperty('--mining-zoom', miningZoom.toFixed(3));
+    root.setProperty('--mining-content-px', `${(content / miningZoom).toFixed(1)}px`);
+}
+
+let layoutFrame = 0;
+function scheduleLayoutFit() {
+    cancelAnimationFrame(layoutFrame);
+    layoutFrame = requestAnimationFrame(() => {
+        fitDesktopLayout();
+        // The height depends on how text wraps at the new scale: check once more.
+        layoutFrame = requestAnimationFrame(fitDesktopLayout);
+    });
+}
+
 swipe.addEventListener('scroll', updatePageNav, {passive: true});
 window.addEventListener('resize', updatePageNav);
+window.addEventListener('resize', scheduleLayoutFit);
+scheduleLayoutFit();
 
 async function loadLogDays() {
     const select = el('logDaySelect');

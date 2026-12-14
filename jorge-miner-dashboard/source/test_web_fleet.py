@@ -50,6 +50,25 @@ class WebFleetTests(unittest.TestCase):
         self.assertIn(".fleet-vr", mobile_rule)
         self.assertIn(".fleet-mhz", mobile_rule)
 
+    def test_desktop_pages_stay_full_width_and_content_scales(self):
+        # 1.2.41 capped the Health page box itself at 1160 px, so on desktop it
+        # sat at the left and the Mining page showed beside it. Only the page
+        # content may be capped; the page box must stay one screen wide.
+        css = (self.static / "dashboard.css").read_text()
+        script = (self.static / "dashboard.js").read_text()
+        for selector in (".health-page {", ".dashboard-page {", ".mining-page {"):
+            for block in css.split(selector)[1:]:
+                rule = block.split("}", 1)[0]
+                self.assertNotIn("max-width", rule, selector)
+                self.assertNotIn("margin: 0 auto", rule, selector)
+        desktop = css.split("/* Desktop (1000 px and wider)", 1)[1]
+        self.assertIn("zoom: var(--ui-zoom, 1)", desktop)
+        self.assertIn("max-width: var(--content-px, 1160px)", desktop)
+        self.assertIn("padding-left: var(--content-gutter, 10px)", desktop)
+        self.assertIn("function fitDesktopLayout", script)
+        self.assertIn("window.addEventListener('resize', scheduleLayoutFit)", script)
+        self.assertIn("scheduleLayoutFit();\n}", script.split("async function loadData", 1)[1])
+
     def test_dashboard_has_offsite_styles_and_solo_working_summaries(self):
         css = (self.static / "dashboard.css").read_text()
         html = (self.static / "dashboard.html").read_text()

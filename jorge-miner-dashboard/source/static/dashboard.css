@@ -4037,20 +4037,54 @@ svg {
     .health-status { font-size: 13px; gap: 4px 16px; }
 }
 
-/* Wide screens: events and averages side by side under the status cards. */
+/* Desktop (1000 px and wider): fluid, centered layout (1.2.43).
+   Each page always fills exactly one screen; only its content is centered.
+   fitDesktopLayout() in dashboard.js sets the variables from the window size:
+   --ui-zoom      scale so the Fleet table fills the screen height (1 to 2.4)
+   --content-px   content width before zoom, so it renders at ~94% of the window
+   --mining-zoom  the Mining page's extra scale for its small labels */
+@media (min-width: 1000px) {
+    .dashboard-page > *,
+    .health-page > * {
+        zoom: var(--ui-zoom, 1);
+        max-width: var(--content-px, 1160px);
+    }
+    .mining-page > * {
+        zoom: var(--mining-zoom, 1);
+        width: 100%;
+        max-width: var(--mining-content-px, 1160px);
+        margin-left: auto;
+        margin-right: auto;
+        box-sizing: border-box;
+    }
+    .dashboard-page .settings-link { font-size: 12px; }
+    .fleet-miner small, .fleet-hash small.fleet-avg { font-size: 11px; }
+    .fleet-thermal { font-size: 12px; }
+    /* Mining labels are 5-8 px on phones; at least 9 px (x1.25 zoom) here. */
+    .mining-page .solo-head small,
+    .mining-page .diff-focus small,
+    .mining-page .braiins-summary small { font-size: 9px; }
+    /* The bottom bar scales with the content; pages reserve the scaled height. */
+    :root { --nav-height: calc(52px * var(--ui-zoom, 1)); }
+    .page-nav > * { zoom: var(--ui-zoom, 1); }
+    .page-nav-hint { font-size: 12px; }
+}
+
+/* Wide screens: events and averages side by side under the status cards.
+   The page box stays full width; side padding centers the two columns. */
 @media (min-width: 1000px) and (min-height: 600px) {
     .health-page {
         display: grid;
         grid-template-columns: 1fr 1fr;
         align-content: start;
         column-gap: 14px;
-        max-width: 1160px;
-        margin: 0 auto;
+        padding-left: var(--content-gutter, 10px);
+        padding-right: var(--content-gutter, 10px);
     }
     .health-page > .mobile-title-row,
     .health-page > .footer,
     .health-page > .health-status,
-    .health-page > .thermal-strip { grid-column: 1 / -1; }
-    .health-page > * { max-width: none; }
+    .health-page > .thermal-strip,
     .health-page > .tools-section { grid-column: 1 / -1; }
+    .health-page > * { max-width: none; }
 }
