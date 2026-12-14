@@ -11,24 +11,6 @@
     "MHz",
     "Thermal"
    ],
-   "legend": [
-    {
-     "label": "STABLE",
-     "tone": "good"
-    },
-    {
-     "label": "HOLDING",
-     "tone": "warn"
-    },
-    {
-     "label": "COOLING",
-     "tone": "alert"
-    },
-    {
-     "label": "MAX COOLING",
-     "tone": "bad"
-    }
-   ],
    "note": "TH/s is live. The small line is the 24h average; the color compares live with the last hour.",
    "rows": [],
    "summary": [
@@ -43,6 +25,24 @@
     {
      "text": "Alerts --",
      "tone": ""
+    }
+   ],
+   "thermal_counts": [
+    {
+     "text": "STABLE 0",
+     "tone": "good"
+    },
+    {
+     "text": "HOLDING 0",
+     "tone": "warn"
+    },
+    {
+     "text": "COOLING 0",
+     "tone": "alert"
+    },
+    {
+     "text": "MAX COOLING 0",
+     "tone": "bad"
     }
    ],
    "title": "Fleet",
@@ -61,10 +61,6 @@
    "averages_updated": "TH/s · 2026-12-14 10:00:05",
    "events": [],
    "events_empty": "No thermal events in the recent log.",
-   "health": {
-    "text": "—",
-    "tone": ""
-   },
    "services": [
     {
      "label": "Thermal Management",
@@ -80,24 +76,6 @@
      "label": "Office Pi",
      "ok": null,
      "text": "not used"
-    }
-   ],
-   "thermal_counts": [
-    {
-     "text": "Stable 0",
-     "tone": "good"
-    },
-    {
-     "text": "Holding 0",
-     "tone": "warn"
-    },
-    {
-     "text": "Cooling 0",
-     "tone": "alert"
-    },
-    {
-     "text": "Max 0",
-     "tone": "bad"
     }
    ],
    "title": "Health & Events",
@@ -133,24 +111,6 @@
     "VR",
     "MHz",
     "Thermal"
-   ],
-   "legend": [
-    {
-     "label": "STABLE",
-     "tone": "good"
-    },
-    {
-     "label": "HOLDING",
-     "tone": "warn"
-    },
-    {
-     "label": "COOLING",
-     "tone": "alert"
-    },
-    {
-     "label": "MAX COOLING",
-     "tone": "bad"
-    }
    ],
    "note": "TH/s is live. The small line is the 24h average; the color compares live with the last hour.",
    "rows": [
@@ -457,6 +417,24 @@
      "tone": "alert"
     }
    ],
+   "thermal_counts": [
+    {
+     "text": "STABLE 2",
+     "tone": "good"
+    },
+    {
+     "text": "HOLDING 0",
+     "tone": "warn"
+    },
+    {
+     "text": "COOLING 1",
+     "tone": "alert"
+    },
+    {
+     "text": "MAX COOLING 0",
+     "tone": "bad"
+    }
+   ],
    "title": "Fleet",
    "total": "16.19 TH",
    "updated": "Updated: 2026-12-14 10:00:00"
@@ -562,10 +540,6 @@
     }
    ],
    "events_empty": "No thermal events in the recent log.",
-   "health": {
-    "text": "82%",
-    "tone": "alert"
-   },
    "services": [
     {
      "label": "Thermal Management",
@@ -581,24 +555,6 @@
      "label": "Office Pi",
      "ok": true,
      "text": "Fresh"
-    }
-   ],
-   "thermal_counts": [
-    {
-     "text": "Stable 2",
-     "tone": "good"
-    },
-    {
-     "text": "Holding 0",
-     "tone": "warn"
-    },
-    {
-     "text": "Cooling 1",
-     "tone": "alert"
-    },
-    {
-     "text": "Max 0",
-     "tone": "bad"
     }
    ],
    "title": "Health & Events",

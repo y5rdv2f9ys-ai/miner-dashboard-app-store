@@ -18,7 +18,8 @@ test('fleet: one row per view row, values and tones as given', () => {
     assert.deepEqual(bitaxe6.thermal, {text: 'NOT HASHING', tone: 'alert'});
     assert.equal(web.summary, 'Active 6/9 | Health 82% | Alerts 3');
     assert.equal(web.head, 'State Miner TH/s ASIC VR MHz Thermal');
-    assert.equal(web.legend, 'STABLE HOLDING COOLING MAX COOLING');
+    assert.equal(web.thermal_counts, 'STABLE 2 HOLDING 0 COOLING 1 MAX COOLING 0');
+    assert.deepEqual(web.thermal_count_tones, ['good', 'warn', 'alert', 'bad']);
 });
 
 test('fleet: names are escaped and offline rows are dimmed', () => {
@@ -30,11 +31,12 @@ test('fleet: names are escaped and offline rows are dimmed', () => {
     assert.ok(/live-fleet-row is-local is-inactive" data-miner="BitaxeDown"/.test(html));
 });
 
-test('health: services, counts, events and averages', () => {
+test('health: services, events and averages; no repeat of page 1', () => {
     const web = draw(fixture.live).health;
-    assert.deepEqual(web.total, {text: '82%', tone: 'alert'});
     assert.equal(web.services, 'Thermal Management ● Online Miner Logging ● Online Office Pi ● Fresh');
-    assert.deepEqual(web.counts.map(item => item.text), ['Stable 2', 'Holding 0', 'Cooling 1', 'Max 0']);
+    const html = require('fs').readFileSync(require('path').join(__dirname, 'static/dashboard.html'), 'utf8');
+    assert.ok(!html.includes('id="healthTotal"'));
+    assert.ok(!html.includes('id="thermalStrip"'));
     assert.equal(web.events.length, 3);
     assert.equal(web.averages.length, fixture.live.health.averages.length);
     assert.equal(draw(fixture.empty).health.events_text, 'No thermal events in the recent log.');

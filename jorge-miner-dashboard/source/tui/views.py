@@ -70,8 +70,8 @@ class FleetScreen(PageScreen):
             yield Static("Loading…", id="fleet-updated", classes="dim")
             yield Static("", id="fleet-summary")
             yield Static("", id="fleet-breakdown", classes="dim")
+            yield Static("", id="fleet-thermal-counts")
             yield DataTable(id="fleet-table", cursor_type="none", zebra_stripes=True, show_cursor=False)
-            yield Static("", id="fleet-legend", classes="legend")
             yield Static("", id="fleet-note", classes="dim center")
 
     def render_view(self, view: dict) -> None:
@@ -84,7 +84,7 @@ class FleetScreen(PageScreen):
         columns = render.fleet_columns(fleet, width)
         rows = [[render.fleet_cells(row)[column] for column in columns] for row in fleet["rows"]]
         fill_table(self.query_one("#fleet-table", DataTable), columns, rows, height=2)
-        self.query_one("#fleet-legend", Static).update(render.legend_line(fleet))
+        self.query_one("#fleet-thermal-counts", Static).update(render.thermal_counts_line(fleet))
         self.query_one("#fleet-note", Static).update(fleet["note"])
 
 
@@ -96,7 +96,6 @@ class HealthScreen(PageScreen):
             yield Static("Health & Events", id="health-title", classes="title")
             yield Static("Loading…", id="health-updated", classes="dim")
             yield Static("", id="health-services", classes="box")
-            yield Static("", id="health-counts", classes="box center")
             with Container(id="health-columns"):
                 with Vertical(classes="column"):
                     yield Static("Recent thermal events", classes="heading")
@@ -112,11 +111,9 @@ class HealthScreen(PageScreen):
     def render_view(self, view: dict) -> None:
         health = view["health"]
         width = self.width()
-        self.query_one("#health-title", Static).update(
-            render.title_line(health["title"], render.toned(health["health"], bold=True), width - TITLE_MARGIN))
+        self.query_one("#health-title", Static).update(Text(health["title"], style="bold"))
         self.query_one("#health-updated", Static).update(health["updated"])
         self.query_one("#health-services", Static).update(render.services_line(health["services"]))
-        self.query_one("#health-counts", Static).update(render.joined(health["thermal_counts"], "   ", bold=True))
         self.query_one("#health-columns").set_class(width >= 120, "wide")
         events = health["events"]
         fill_table(self.query_one("#events-table", DataTable), ["Time", "Miner", "State", "Message"],

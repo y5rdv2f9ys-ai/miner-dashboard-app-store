@@ -59,8 +59,8 @@ function renderFleet(fleet) {
     setText('fleetBreakdown', fleet.breakdown);
     const head = `<div class="live-fleet-head" aria-hidden="true">${fleet.columns.map(name => `<span>${escapeHtml(name)}</span>`).join('')}</div>`;
     el('minerGrid').innerHTML = head + fleet.rows.map(fleetRow).join('');
-    el('fleetLegend').innerHTML = fleet.legend.map(item =>
-        `<div class="legend-item"><div class="dot ${LEGEND_DOTS[item.tone] || ''}"></div><div>${escapeHtml(item.label)}</div></div>`).join('');
+    el('fleetThermalCounts').innerHTML = fleet.thermal_counts.map(item =>
+        `<div class="legend-item"><div class="dot ${LEGEND_DOTS[item.tone] || ''}"></div>${toned(item, 'b')}</div>`).join('');
     setText('fleetNote', fleet.note);
 }
 
@@ -74,12 +74,8 @@ function serviceLine(service) {
 }
 
 function renderHealth(health) {
-    const total = el('healthTotal');
-    total.textContent = health.health.text;
-    total.className = `mobile-total ${toneClass(health.health.tone)}`;
     setText('healthUpdated', health.updated);
     el('healthStatus').innerHTML = health.services.map(serviceLine).join('');
-    el('thermalStrip').innerHTML = health.thermal_counts.map(cell => toned(cell)).join('');
     el('eventsList').innerHTML = health.events.length ? health.events.map(event => `
         <div class="event-row">
             <span class="event-time">${escapeHtml(event.time)}</span>

@@ -49,11 +49,13 @@ POOL_COLORS = {
 EXTRA_POOL_COLORS = ["#2dd4bf", "#f472b6", "#a3e635", "#94a3b8"]
 
 FLEET_COLUMNS = ["State", "Miner", "TH/s", "ASIC", "VR", "MHz", "Thermal"]
-FLEET_LEGEND = [
-    {"label": "STABLE", "tone": "good"},
-    {"label": "HOLDING", "tone": "warn"},
-    {"label": "COOLING", "tone": "alert"},
-    {"label": "MAX COOLING", "tone": "bad"},
+# Page 1's thermal line: how many miners are in each state (1.2.45: replaces
+# the color legend and page 2's duplicate counts strip).
+THERMAL_COUNT_STATES = [
+    ("STABLE", "good"),
+    ("HOLDING", "warn"),
+    ("COOLING", "alert"),
+    ("MAX COOLING", "bad"),
 ]
 FLEET_NOTE = "TH/s is live. The small line is the 24h average; the color compares live with the last hour."
 
@@ -272,16 +274,20 @@ def build_fleet(snapshot, perf_by_name):
         ),
         "columns": FLEET_COLUMNS,
         "rows": [fleet_row(miner, perf_by_name.get(miner.get("name"), {})) for miner in miners],
-        "legend": FLEET_LEGEND,
+        "thermal_counts": thermal_counts(snapshot),
         "note": FLEET_NOTE,
     }
+
+
+def thermal_counts(snapshot):
+    counts = snapshot.get("thermal_counts") or {}
+    return [cell(f"{state} {int(numeric(counts.get(state)) or 0)}", tone) for state, tone in THERMAL_COUNT_STATES]
 
 
 # -------------------------------------------------------------------- health
 
 def build_health(snapshot, performance, events, perf_updated):
     miners = [miner for miner in snapshot.get("miners") or [] if isinstance(miner, dict)]
-    health = numeric(snapshot.get("health"))
     system = snapshot.get("system_status") or {}
     office_rows = [miner["office"] for miner in miners if isinstance(miner.get("office"), dict)]
     office_fresh = any(not office.get("stale") for office in office_rows)
@@ -290,9 +296,6 @@ def build_health(snapshot, performance, events, perf_updated):
                           "text": "Fresh" if office_fresh else "Stale · using Braiins"}
     else:
         office_service = {"label": "Office Pi", "ok": None, "text": "not used"}
-
-    counts = {"STABLE": 0, "HOLDING": 0, "COOLING": 0, "MAX COOLING": 0}
-    counts.update({key: value for key, value in (snapshot.get("thermal_counts") or {}).items() if key in counts})
 
     by_name = {miner.get("name"): miner for miner in miners}
     averages = []
@@ -313,19 +316,12 @@ def build_health(snapshot, performance, events, perf_updated):
     return {
         "title": "Health & Events",
         "updated": f"Updated: {snapshot.get('updated', DASH)}",
-        "health": cell(DASH if health is None else f"{health:.0f}%", health_tone(health)),
         "services": [
             {"label": "Thermal Management", "ok": bool(system.get("thermal_management")),
              "text": "Online" if system.get("thermal_management") else "Offline"},
             {"label": "Miner Logging", "ok": bool(system.get("miner_logging")),
              "text": "Online" if system.get("miner_logging") else "Offline"},
             office_service,
-        ],
-        "thermal_counts": [
-            cell(f"Stable {counts['STABLE']}", "good"),
-            cell(f"Holding {counts['HOLDING']}", "warn"),
-            cell(f"Cooling {counts['COOLING']}", "alert"),
-            cell(f"Max {counts['MAX COOLING']}", "bad"),
         ],
         "events": [
             {

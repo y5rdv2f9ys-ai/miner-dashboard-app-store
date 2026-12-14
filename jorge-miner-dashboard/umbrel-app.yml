@@ -2,7 +2,7 @@ manifestVersion: 1
 id: jorge-miner-dashboard
 category: bitcoin
 name: Jorge Miner Dashboard
-version: "1.2.44"
+version: "1.2.45"
 tagline: Monitor and manage your Bitcoin mining fleet
 icon: https://raw.githubusercontent.com/y5rdv2f9ys-ai/miner-dashboard-app-store/main/jorge-miner-dashboard/dashboard-icon.png
 description: >-
@@ -25,10 +25,10 @@ torOnly: false
 submitter: Jorge
 submission: https://github.com/y5rdv2f9ys-ai/miner-dashboard-app-store
 releaseNotes: >-
-  The terminal view now mirrors the web dashboard. The server works out
-  every value once and both the web page and the terminal draw the same
-  thing, so they always match. The terminal has the same three pages
-  (keys 1 2 3 or the arrow keys): Fleet, Health & Events and Mining.
-  A miner that answers but reports 0 TH now shows an orange dot and NOT
-  HASHING instead of a green dot with OFFLINE, and an unreachable miner
-  shows dashes instead of zero readings. Hashrate averages load faster.
+  Pages 1 and 2 no longer repeat each other. The thermal counts (Stable,
+  Holding, Cooling, Max Cooling) now sit on the Fleet page under the
+  summary, where they show without scrolling, in place of the color
+  legend. Health & Events drops its copy of the counts and the repeated
+  health percentage. The Mining page text on phones and tablets is larger
+  (it was as small as 5 px in landscape). The terminal view follows the
+  same changes.

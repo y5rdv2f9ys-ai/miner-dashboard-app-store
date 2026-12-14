@@ -4098,4 +4098,53 @@ svg {
 .tone-stale { color: #6b7280 !important; }
 .tone-muted { color: #8b8b8b !important; }
 .tone-info { color: #cbd5e1 !important; }
-.thermal-strip span { font-weight: 600; }
+
+/* Phones and tablets (under 1000 px), 1.2.45: readable Mining text. Earlier
+   rules shrank some labels to 5-8 px to fit; pages scroll, so nothing needs
+   to be that small. Labels at least 9 px, values and lines at least 10 px. */
+@media (max-width: 999px) {
+    .mining-page .solo-head small,
+    .mining-page .solo-card .diff-focus small,
+    .mining-page .braiins-summary small,
+    .mining-page .braiins-worker small {
+        font-size: 9px !important;
+        letter-spacing: 0;
+    }
+
+    .mining-page .solo-card .solo-working,
+    .mining-page .solo-card .solo-stats,
+    .mining-page .solo-card .solo-stats b,
+    .mining-page .solo-card .solo-miner-row,
+    .mining-page .pool-miners {
+        font-size: 10px !important;
+    }
+}
+
+/* Short screens (phone landscape) shrink these to 7-10 px. */
+@media (max-width: 999px) and (max-height: 650px) {
+    .mining-page .allocation-legend,
+    .mining-page .pool-label,
+    .mining-page .braiins-worker,
+    .mining-page .braiins-worker b {
+        font-size: 10px !important;
+    }
+
+    .mining-page .solo-head b,
+    .mining-page .solo-head strong,
+    .mining-page .braiins-summary b {
+        font-size: 11px !important;
+    }
+}
+
+/* Page 1 thermal counts (1.2.45): one line under the summary, so they show
+   without scrolling. Page 2 no longer repeats them. */
+.fleet-thermal-counts {
+    margin-top: 3px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    font-size: 11px;
+    line-height: 1.3;
+}
+.fleet-thermal-counts .legend-item { gap: 5px; }
+.fleet-thermal-counts .dot { width: 7px; height: 7px; flex: 0 0 auto; }

@@ -116,13 +116,27 @@ class FleetTests(unittest.TestCase):
         self.assertIsNone(dv.build_view(None)["mining"]["dgb"])
 
 
+class ThermalCountsTests(unittest.TestCase):
+    def test_counts_are_on_the_fleet_page_with_state_tones(self):
+        fleet = view()["fleet"]
+        self.assertNotIn("legend", fleet)
+        self.assertEqual(fleet["thermal_counts"], [
+            {"text": "STABLE 2", "tone": "good"}, {"text": "HOLDING 0", "tone": "warn"},
+            {"text": "COOLING 1", "tone": "alert"}, {"text": "MAX COOLING 0", "tone": "bad"}])
+
+    def test_missing_or_odd_counts_read_as_zero(self):
+        counts = dv.thermal_counts({"thermal_counts": {"STABLE": "3", "COOLING": None, "OTHER": 9}})
+        self.assertEqual([cell["text"] for cell in counts], ["STABLE 3", "HOLDING 0", "COOLING 0", "MAX COOLING 0"])
+        self.assertEqual([cell["text"] for cell in dv.thermal_counts({})][0], "STABLE 0")
+
+
 class HealthTests(unittest.TestCase):
     def test_services_counts_and_events(self):
         health = view()["health"]
-        self.assertEqual(health["health"], {"text": "82%", "tone": "alert"})
+        # Page 2 doesn't repeat page 1: no health % and no thermal counts (1.2.45).
+        self.assertNotIn("health", health)
+        self.assertNotIn("thermal_counts", health)
         self.assertEqual(health["services"][2], {"label": "Office Pi", "ok": True, "text": "Fresh"})
-        self.assertEqual([cell["text"] for cell in health["thermal_counts"]],
-                         ["Stable 2", "Holding 0", "Cooling 1", "Max 0"])
         self.assertEqual(health["events"][1]["state"], {"text": "MAX COOLING", "tone": "bad"})
         self.assertEqual(health["averages_updated"], "TH/s · 2026-12-14 10:00:05")
 

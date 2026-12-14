@@ -98,13 +98,14 @@ def fleet_cells(row: dict) -> dict[str, Text]:
     }
 
 
-def legend_line(fleet: dict) -> Text:
+def thermal_counts_line(fleet: dict) -> Text:
+    """Page 1's thermal line: a colored dot and the count per state."""
     out = Text()
-    for index, item in enumerate(fleet.get("legend") or []):
+    for index, item in enumerate(fleet.get("thermal_counts") or []):
         if index:
             out.append("    ")
         out.append("● ", style=tone_style(item.get("tone", "")))
-        out.append(item.get("label", ""))
+        out.append_text(toned(item, bold=True))
     return out
 
 

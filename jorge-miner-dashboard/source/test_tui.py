@@ -429,8 +429,8 @@ class BackendSummaryTests(unittest.TestCase):
             self.assertNotIn("health_percent", source)
             self.assertNotIn("alert_count", source)
             self.assertNotIn("fleet_summary", source)
-        self.assertIn("health.health.text", javascript)
-        self.assertIn('health["health"]', tui)
+        self.assertIn("fleet.summary.map", javascript)
+        self.assertIn('fleet["summary"]', tui)
 
     def test_host_launcher_resolves_compose_service_by_labels(self):
         launcher = Path(__file__).with_name("miners-host").read_text()
@@ -573,6 +573,13 @@ class TUITests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Office Pi data 12 min old", cells(table, names.index("Bitaxe8"))[1])
             summary = str(app.screen.query_one("#fleet-summary", Static).content)
             self.assertEqual(summary, "Active 6/9 | Health 82% | Alerts 3")
+            counts = str(app.screen.query_one("#fleet-thermal-counts", Static).content)
+            self.assertEqual(counts, "● STABLE 2    ● HOLDING 0    ● COOLING 1    ● MAX COOLING 0")
+            await pilot.press("2")
+            await pilot.pause()
+            # Page 2 doesn't repeat them, nor the health %.
+            self.assertEqual(str(app.screen.query_one("#health-title", Static).content), "Health & Events")
+            self.assertFalse(app.screen.query("#health-counts"))
 
     async def test_narrow_terminal_hides_vr_and_mhz_like_phones(self):
         app = make_app()

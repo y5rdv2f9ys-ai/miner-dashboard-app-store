@@ -10,6 +10,17 @@ class WebFleetTests(unittest.TestCase):
     def setUp(self):
         self.static = Path(app_v2.APP_DIR) / "static"
 
+    def test_thermal_counts_sit_in_the_page_1_summary_only(self):
+        # 1.2.45: counts under the summary (visible without scrolling), not in a
+        # legend under the table, and not repeated on page 2.
+        html = (self.static / "dashboard.html").read_text()
+        fleet, health = html.split('<section class="page health-page">', 1)
+        self.assertLess(fleet.index('id="fleetBreakdown"'), fleet.index('id="fleetThermalCounts"'))
+        self.assertLess(fleet.index('id="fleetThermalCounts"'), fleet.index('id="minerGrid"'))
+        self.assertNotIn('class="legend', html)
+        for gone in ('id="healthTotal"', 'id="thermalStrip"', "Stable 0"):
+            self.assertNotIn(gone, health)
+
     def test_web_page_draws_only_the_view(self):
         # Display decisions live in display_view.py (/api/view); the TUI draws the
         # same view. The page's drawing code must not read raw snapshot fields or
@@ -116,7 +127,7 @@ class WebFleetTests(unittest.TestCase):
         self.assertEqual(pages, ["dashboard-page", "health-page", "mining-page"])
         self.assertIn("<h1>Fleet</h1>", html)
         self.assertIn("Health &amp; Events", html)
-        for element in ('id="eventsList"', 'id="perfRows"', 'id="thermalStrip"', 'id="discordStatus"',
+        for element in ('id="eventsList"', 'id="perfRows"', 'id="discordStatus"',
                         'id="logDaySelect"', 'id="healthStatus"'):
             self.assertIn(element, html.split('class="page health-page"', 1)[1].split("</section>", 1)[0])
 

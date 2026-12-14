@@ -37,7 +37,6 @@ class MinerDashboardApp(App):
     .center { text-align: center; width: 1fr; }
     .heading { text-style: bold; color: #d4d4d8; margin-top: 1; }
     .box { border: round #27272a; padding: 0 1; margin-top: 1; }
-    .legend { background: #18181b; padding: 0 1; margin-top: 1; }
     #fleet-summary { margin-top: 1; }
     DataTable { height: auto; max-height: 100%; margin-top: 1; border: round #27272a; }
     DataTable > .datatable--header { background: #18181b; color: #a1a1aa; text-style: bold; }

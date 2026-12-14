@@ -83,7 +83,8 @@ async def tui_draw(view: dict) -> dict:
         shown["fleet_rows"] = [[cell(value) for value in table.get_row_at(index)] for index in range(table.row_count)]
         shown["fleet_summary"] = screen.query_one("#fleet-summary", Static).content
         shown["fleet_text"] = " ".join(plain(screen.query_one(f"#{name}", Static).content) for name in (
-            "fleet-title", "fleet-updated", "fleet-breakdown", "fleet-legend", "fleet-note"))
+            "fleet-title", "fleet-updated", "fleet-breakdown", "fleet-note"))
+        shown["fleet_counts"] = screen.query_one("#fleet-thermal-counts", Static).content
 
         await pilot.press("2")
         await pilot.pause()
@@ -94,8 +95,7 @@ async def tui_draw(view: dict) -> dict:
         shown["events"] = [[cell(value) for value in events.get_row_at(index)] for index in range(events.row_count)]
         shown["health_title"] = screen.query_one("#health-title", Static).content
         shown["health_text"] = " ".join(plain(screen.query_one(f"#{name}", Static).content) for name in (
-            "health-title", "health-updated", "health-services", "health-counts", "events-empty", "averages-heading"))
-        shown["health_counts"] = screen.query_one("#health-counts", Static).content
+            "health-title", "health-updated", "health-services", "events-empty", "averages-heading"))
 
         await pilot.press("3")
         await pilot.pause()
@@ -125,20 +125,19 @@ class ViewParityTests(unittest.IsolatedAsyncioTestCase):
         for value in (web["fleet"]["title_total"], web["fleet"]["updated"], web["fleet"]["breakdown"],
                       web["fleet"]["note"]):
             self.assertIn(value, tui["fleet_text"])
-        # Legend: the web draws CSS dots, the TUI "●"; the labels and order match.
-        labels = [item["label"] for item in view["fleet"]["legend"]]
-        self.assertEqual(web["fleet"]["legend"], " ".join(labels))
-        self.assertIn(" ".join(f"● {label}" for label in labels), tui["fleet_text"])
+        # Thermal counts: the web draws CSS dots, the TUI "●"; text, order and tones match.
+        counts = view["fleet"]["thermal_counts"]
+        self.assertEqual(web["fleet"]["thermal_counts"], " ".join(item["text"] for item in counts))
+        self.assertEqual(plain(tui["fleet_counts"]), " ".join(f"● {item['text']}" for item in counts))
+        self.assertEqual(web["fleet"]["thermal_count_tones"], [item["tone"] for item in counts])
+        self.assertEqual(web["fleet"]["thermal_count_tones"], segment_tones(tui["fleet_counts"], "    "))
 
         # Health: averages and events cell by cell, the rest by value.
         self.assertEqual(web["health"]["averages"], tui["averages"])
         self.assertEqual(web["health"]["events"], tui["events"])
-        self.assertEqual(web["health"]["total"], {"text": view["health"]["health"]["text"],
-                                                  "tone": view["health"]["health"]["tone"]})
-        self.assertIn(web["health"]["total"]["text"], plain(tui["health_title"]))
-        self.assertEqual([item["tone"] for item in web["health"]["counts"]], segment_tones(tui["health_counts"], "   "))
-        for value in [web["health"]["updated"], web["health"]["services"], web["health"]["averages_updated"]] + \
-                [item["text"] for item in web["health"]["counts"]]:
+        # Page 2 no longer repeats page 1's health % or thermal counts.
+        self.assertEqual(plain(tui["health_title"]), view["health"]["title"])
+        for value in (web["health"]["updated"], web["health"]["services"], web["health"]["averages_updated"]):
             self.assertIn(value, tui["health_text"])
         if not view["health"]["events"]:
             self.assertIn(web["health"]["events_text"], tui["health_text"])

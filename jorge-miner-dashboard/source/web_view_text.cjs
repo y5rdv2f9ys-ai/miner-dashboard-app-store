@@ -69,14 +69,13 @@ function draw(view) {
             breakdown: node('fleetBreakdown').textContent,
             head: plain(node('minerGrid').innerHTML.split('</div>')[0]),
             rows: fleetRows(node('minerGrid').innerHTML),
-            legend: plain(node('fleetLegend').innerHTML),
+            thermal_counts: plain(node('fleetThermalCounts').innerHTML),
+            thermal_count_tones: node('fleetThermalCounts').innerHTML.split('</b>').filter(part => part.includes('<b')).map(tone),
             note: node('fleetNote').textContent,
         },
         health: {
-            total: {text: node('healthTotal').textContent, tone: tone(node('healthTotal').className)},
             updated: node('healthUpdated').textContent,
             services: plain(node('healthStatus').innerHTML),
-            counts: node('thermalStrip').innerHTML.split('</span>').filter(Boolean).map(cell),
             events: node('eventsList').innerHTML.split('class="event-row"').slice(1).map(row =>
                 row.split('\n').filter(line => line.includes('class="event-')).map(cell)),
             events_text: plain(node('eventsList').innerHTML),
