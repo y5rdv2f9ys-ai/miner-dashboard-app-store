@@ -4088,3 +4088,14 @@ svg {
     .health-page > .tools-section { grid-column: 1 / -1; }
     .health-page > * { max-width: none; }
 }
+
+/* View tones (1.2.44): the server's display view gives each value a tone;
+   the TUI maps the same tones to the same colors. */
+.tone-good { color: #4ade80 !important; }
+.tone-warn { color: #facc15 !important; }
+.tone-alert { color: #fb923c !important; }
+.tone-bad { color: #ef4444 !important; }
+.tone-stale { color: #6b7280 !important; }
+.tone-muted { color: #8b8b8b !important; }
+.tone-info { color: #cbd5e1 !important; }
+.thermal-strip span { font-weight: 600; }

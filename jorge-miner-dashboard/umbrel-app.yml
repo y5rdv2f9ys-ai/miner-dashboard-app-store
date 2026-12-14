@@ -2,7 +2,7 @@ manifestVersion: 1
 id: jorge-miner-dashboard
 category: bitcoin
 name: Jorge Miner Dashboard
-version: "1.2.43"
+version: "1.2.44"
 tagline: Monitor and manage your Bitcoin mining fleet
 icon: https://raw.githubusercontent.com/y5rdv2f9ys-ai/miner-dashboard-app-store/main/jorge-miner-dashboard/dashboard-icon.png
 description: >-
@@ -25,9 +25,10 @@ torOnly: false
 submitter: Jorge
 submission: https://github.com/y5rdv2f9ys-ai/miner-dashboard-app-store
 releaseNotes: >-
-  Fixes the desktop layout. The Health & Events page now sits centered
-  instead of at the left edge, and the Mining page no longer shows beside
-  it. On desktop the dashboard scales itself to the window, whatever the
-  screen resolution or browser zoom: content uses the full width and the
-  Fleet table grows to fill the screen height. Phones and tablets are
-  unchanged.
+  The terminal view now mirrors the web dashboard. The server works out
+  every value once and both the web page and the terminal draw the same
+  thing, so they always match. The terminal has the same three pages
+  (keys 1 2 3 or the arrow keys): Fleet, Health & Events and Mining.
+  A miner that answers but reports 0 TH now shows an orange dot and NOT
+  HASHING instead of a green dot with OFFLINE, and an unreachable miner
+  shows dashes instead of zero readings. Hashrate averages load faster.

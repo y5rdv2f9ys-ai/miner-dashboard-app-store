@@ -1,0 +1,780 @@
+{
+ "empty": {
+  "fleet": {
+   "breakdown": "Local 0/0 online · Off-site 0/0 mining",
+   "columns": [
+    "State",
+    "Miner",
+    "TH/s",
+    "ASIC",
+    "VR",
+    "MHz",
+    "Thermal"
+   ],
+   "legend": [
+    {
+     "label": "STABLE",
+     "tone": "good"
+    },
+    {
+     "label": "HOLDING",
+     "tone": "warn"
+    },
+    {
+     "label": "COOLING",
+     "tone": "alert"
+    },
+    {
+     "label": "MAX COOLING",
+     "tone": "bad"
+    }
+   ],
+   "note": "TH/s is live. The small line is the 24h average; the color compares live with the last hour.",
+   "rows": [],
+   "summary": [
+    {
+     "text": "Active 0/0",
+     "tone": "good"
+    },
+    {
+     "text": "Health --",
+     "tone": ""
+    },
+    {
+     "text": "Alerts --",
+     "tone": ""
+    }
+   ],
+   "title": "Fleet",
+   "total": "0.00 TH",
+   "updated": "Updated: 2026-12-14 10:00:00"
+  },
+  "health": {
+   "averages": [],
+   "averages_columns": [
+    "Miner",
+    "Now",
+    "60m",
+    "12h",
+    "24h"
+   ],
+   "averages_updated": "TH/s · 2026-12-14 10:00:05",
+   "events": [],
+   "events_empty": "No thermal events in the recent log.",
+   "health": {
+    "text": "—",
+    "tone": ""
+   },
+   "services": [
+    {
+     "label": "Thermal Management",
+     "ok": false,
+     "text": "Offline"
+    },
+    {
+     "label": "Miner Logging",
+     "ok": false,
+     "text": "Offline"
+    },
+    {
+     "label": "Office Pi",
+     "ok": null,
+     "text": "not used"
+    }
+   ],
+   "thermal_counts": [
+    {
+     "text": "Stable 0",
+     "tone": "good"
+    },
+    {
+     "text": "Holding 0",
+     "tone": "warn"
+    },
+    {
+     "text": "Cooling 0",
+     "tone": "alert"
+    },
+    {
+     "text": "Max 0",
+     "tone": "bad"
+    }
+   ],
+   "title": "Health & Events",
+   "updated": "Updated: 2026-12-14 10:00:00"
+  },
+  "mining": {
+   "allocation": [],
+   "braiins": {
+    "empty": "Braiins API unavailable or no workers",
+    "hashrate": "0.00 TH",
+    "pool_60m": "0.00 TH",
+    "visible": false,
+    "workers": []
+   },
+   "cards": [],
+   "dgb": null,
+   "show_solo_grid": false,
+   "title": "Mining",
+   "total": "0.00 TH",
+   "updated": "Updated: 2026-12-14 10:00:00"
+  },
+  "updated": "2026-12-14 10:00:00",
+  "version": 1
+ },
+ "live": {
+  "fleet": {
+   "breakdown": "Local 4/6 online · Off-site 2/3 mining",
+   "columns": [
+    "State",
+    "Miner",
+    "TH/s",
+    "ASIC",
+    "VR",
+    "MHz",
+    "Thermal"
+   ],
+   "legend": [
+    {
+     "label": "STABLE",
+     "tone": "good"
+    },
+    {
+     "label": "HOLDING",
+     "tone": "warn"
+    },
+    {
+     "label": "COOLING",
+     "tone": "alert"
+    },
+    {
+     "label": "MAX COOLING",
+     "tone": "bad"
+    }
+   ],
+   "note": "TH/s is live. The small line is the 24h average; the color compares live with the last hour.",
+   "rows": [
+    {
+     "asic": {
+      "text": "72.9°",
+      "tone": ""
+     },
+     "avg24": "24h 5.97",
+     "dim": false,
+     "mhz": {
+      "text": "700",
+      "tone": ""
+     },
+     "name": "NQaxe",
+     "note": "Remote · Office Pi",
+     "office": true,
+     "offsite": true,
+     "state": "on",
+     "state_label": "Active",
+     "state_tone": "good",
+     "th": {
+      "text": "5.76",
+      "tone": "good"
+     },
+     "thermal": {
+      "text": "COOLING",
+      "tone": "alert"
+     },
+     "unmanaged": false,
+     "vr": {
+      "text": "67.4°",
+      "tone": ""
+     }
+    },
+    {
+     "asic": {
+      "text": "61.2°",
+      "tone": ""
+     },
+     "avg24": "24h 1.22",
+     "dim": false,
+     "mhz": {
+      "text": "600",
+      "tone": ""
+     },
+     "name": "Bitaxe1",
+     "note": "",
+     "office": false,
+     "offsite": false,
+     "state": "on",
+     "state_label": "Active",
+     "state_tone": "good",
+     "th": {
+      "text": "1.23",
+      "tone": "good"
+     },
+     "thermal": {
+      "text": "STABLE",
+      "tone": "good"
+     },
+     "unmanaged": false,
+     "vr": {
+      "text": "66.0°",
+      "tone": ""
+     }
+    },
+    {
+     "asic": {
+      "text": "69.5°",
+      "tone": ""
+     },
+     "avg24": "24h 1.20",
+     "dim": false,
+     "mhz": {
+      "text": "600",
+      "tone": ""
+     },
+     "name": "Bitaxe2",
+     "note": "",
+     "office": false,
+     "offsite": false,
+     "state": "on",
+     "state_label": "Active",
+     "state_tone": "good",
+     "th": {
+      "text": "1.10",
+      "tone": "alert"
+     },
+     "thermal": {
+      "text": "COOLING",
+      "tone": "alert"
+     },
+     "unmanaged": false,
+     "vr": {
+      "text": "—",
+      "tone": ""
+     }
+    },
+    {
+     "asic": {
+      "text": "75.1°",
+      "tone": ""
+     },
+     "avg24": "24h 1.04",
+     "dim": false,
+     "mhz": {
+      "text": "500",
+      "tone": ""
+     },
+     "name": "Bitaxe6",
+     "note": "",
+     "office": false,
+     "offsite": false,
+     "state": "idle",
+     "state_label": "Not hashing",
+     "state_tone": "alert",
+     "th": {
+      "text": "0.00",
+      "tone": "alert"
+     },
+     "thermal": {
+      "text": "NOT HASHING",
+      "tone": "alert"
+     },
+     "unmanaged": false,
+     "vr": {
+      "text": "80.0°",
+      "tone": ""
+     }
+    },
+    {
+     "asic": {
+      "text": "71.0°",
+      "tone": "stale"
+     },
+     "avg24": "24h 0.92",
+     "dim": true,
+     "mhz": {
+      "text": "500",
+      "tone": "stale"
+     },
+     "name": "Bitaxe8",
+     "note": "Office Pi data 12 min old",
+     "office": true,
+     "offsite": true,
+     "state": "off",
+     "state_label": "Offline",
+     "state_tone": "bad",
+     "th": {
+      "text": "0.00",
+      "tone": "stale"
+     },
+     "thermal": {
+      "text": "STALE",
+      "tone": "stale"
+     },
+     "unmanaged": false,
+     "vr": {
+      "text": "74.0°",
+      "tone": "stale"
+     }
+    },
+    {
+     "asic": {
+      "text": "61.2°",
+      "tone": ""
+     },
+     "avg24": "",
+     "dim": false,
+     "mhz": {
+      "text": "600",
+      "tone": ""
+     },
+     "name": "Bitaxe<b>",
+     "note": "",
+     "office": false,
+     "offsite": false,
+     "state": "on",
+     "state_label": "Active",
+     "state_tone": "good",
+     "th": {
+      "text": "0.90",
+      "tone": ""
+     },
+     "thermal": {
+      "text": "STABLE",
+      "tone": "good"
+     },
+     "unmanaged": false,
+     "vr": {
+      "text": "66.0°",
+      "tone": ""
+     }
+    },
+    {
+     "asic": {
+      "text": "—",
+      "tone": ""
+     },
+     "avg24": "",
+     "dim": true,
+     "mhz": {
+      "text": "—",
+      "tone": ""
+     },
+     "name": "BitaxeDown",
+     "note": "",
+     "office": false,
+     "offsite": false,
+     "state": "off",
+     "state_label": "Offline",
+     "state_tone": "bad",
+     "th": {
+      "text": "0.00",
+      "tone": ""
+     },
+     "thermal": {
+      "text": "OFFLINE",
+      "tone": ""
+     },
+     "unmanaged": false,
+     "vr": {
+      "text": "—",
+      "tone": ""
+     }
+    },
+    {
+     "asic": {
+      "text": "61.2°",
+      "tone": ""
+     },
+     "avg24": "",
+     "dim": false,
+     "mhz": {
+      "text": "600",
+      "tone": ""
+     },
+     "name": "BitaxeFree",
+     "note": "",
+     "office": false,
+     "offsite": false,
+     "state": "on",
+     "state_label": "Active",
+     "state_tone": "good",
+     "th": {
+      "text": "1.00",
+      "tone": ""
+     },
+     "thermal": {
+      "text": "UNMANAGED",
+      "tone": "info"
+     },
+     "unmanaged": true,
+     "vr": {
+      "text": "66.0°",
+      "tone": ""
+     }
+    },
+    {
+     "asic": {
+      "text": "—",
+      "tone": ""
+     },
+     "avg24": "",
+     "dim": false,
+     "mhz": {
+      "text": "—",
+      "tone": ""
+     },
+     "name": "Remote-S21",
+     "note": "Remote · active",
+     "office": false,
+     "offsite": true,
+     "state": "on",
+     "state_label": "Active",
+     "state_tone": "good",
+     "th": {
+      "text": "6.20",
+      "tone": ""
+     },
+     "thermal": {
+      "text": "UNMANAGED",
+      "tone": "info"
+     },
+     "unmanaged": true,
+     "vr": {
+      "text": "—",
+      "tone": ""
+     }
+    }
+   ],
+   "summary": [
+    {
+     "text": "Active 6/9",
+     "tone": "warn"
+    },
+    {
+     "text": "Health 82%",
+     "tone": "alert"
+    },
+    {
+     "text": "Alerts 3",
+     "tone": "alert"
+    }
+   ],
+   "title": "Fleet",
+   "total": "16.19 TH",
+   "updated": "Updated: 2026-12-14 10:00:00"
+  },
+  "health": {
+   "averages": [
+    {
+     "name": "NQaxe",
+     "now": {
+      "text": "5.76",
+      "tone": "good"
+     },
+     "th_12h": "5.90",
+     "th_24h": "5.97",
+     "th_60m": "5.71"
+    },
+    {
+     "name": "Bitaxe1",
+     "now": {
+      "text": "1.23",
+      "tone": "good"
+     },
+     "th_12h": "1.21",
+     "th_24h": "1.22",
+     "th_60m": "1.20"
+    },
+    {
+     "name": "Bitaxe2",
+     "now": {
+      "text": "1.10",
+      "tone": "alert"
+     },
+     "th_12h": "1.19",
+     "th_24h": "1.20",
+     "th_60m": "1.20"
+    },
+    {
+     "name": "Bitaxe6",
+     "now": {
+      "text": "0.00",
+      "tone": "alert"
+     },
+     "th_12h": "0.95",
+     "th_24h": "1.04",
+     "th_60m": "0.82"
+    },
+    {
+     "name": "Bitaxe8",
+     "now": {
+      "text": "0.00",
+      "tone": "stale"
+     },
+     "th_12h": "0.97",
+     "th_24h": "0.92",
+     "th_60m": "0.95"
+    },
+    {
+     "name": "BitaxeDown",
+     "now": {
+      "text": "0.00",
+      "tone": ""
+     },
+     "th_12h": "—",
+     "th_24h": "—",
+     "th_60m": "—"
+    }
+   ],
+   "averages_columns": [
+    "Miner",
+    "Now",
+    "60m",
+    "12h",
+    "24h"
+   ],
+   "averages_updated": "TH/s · 2026-12-14 10:00:05",
+   "events": [
+    {
+     "message": "Frequency reduced for cooling",
+     "miner": "Bitaxe2",
+     "state": {
+      "text": "COOLING",
+      "tone": "alert"
+     },
+     "time": "09:59"
+    },
+    {
+     "message": "Maximum thermal reduction applied",
+     "miner": "Bitaxe6",
+     "state": {
+      "text": "MAX COOLING",
+      "tone": "bad"
+     },
+     "time": "09:58"
+    },
+    {
+     "message": "Returned to normal operating state",
+     "miner": "Bitaxe1",
+     "state": {
+      "text": "STABLE",
+      "tone": "good"
+     },
+     "time": "09:50"
+    }
+   ],
+   "events_empty": "No thermal events in the recent log.",
+   "health": {
+    "text": "82%",
+    "tone": "alert"
+   },
+   "services": [
+    {
+     "label": "Thermal Management",
+     "ok": true,
+     "text": "Online"
+    },
+    {
+     "label": "Miner Logging",
+     "ok": true,
+     "text": "Online"
+    },
+    {
+     "label": "Office Pi",
+     "ok": true,
+     "text": "Fresh"
+    }
+   ],
+   "thermal_counts": [
+    {
+     "text": "Stable 2",
+     "tone": "good"
+    },
+    {
+     "text": "Holding 0",
+     "tone": "warn"
+    },
+    {
+     "text": "Cooling 1",
+     "tone": "alert"
+    },
+    {
+     "text": "Max 0",
+     "tone": "bad"
+    }
+   ],
+   "title": "Health & Events",
+   "updated": "Updated: 2026-12-14 10:00:00"
+  },
+  "mining": {
+   "allocation": [
+    {
+     "color": "#7c3aed",
+     "label": "Braiins 67.2%",
+     "name": "Braiins",
+     "pct": 67.22878021360314
+    },
+    {
+     "color": "#ec4899",
+     "label": "unMineable 18.0%",
+     "name": "unMineable",
+     "pct": 17.987633501967395
+    },
+    {
+     "color": "#f59e0b",
+     "label": "Umbrel Solo 6.9%",
+     "name": "Umbrel Solo",
+     "pct": 6.913996627318718
+    },
+    {
+     "color": "#38bdf8",
+     "label": "DGB SHA-256d 5.1%",
+     "name": "DGB SHA-256d",
+     "pct": 5.05902192242833
+    },
+    {
+     "color": "#22c55e",
+     "label": "BCH SoloPool 0.0%",
+     "name": "BCH SoloPool",
+     "pct": 0.0
+    },
+    {
+     "color": "#f472b6",
+     "label": "<img src=x>:3333 2.8%",
+     "name": "<img src=x>:3333",
+     "pct": 2.8105677346824054
+    }
+   ],
+   "braiins": {
+    "empty": "Braiins API unavailable or no workers",
+    "hashrate": "11.96 TH",
+    "pool_60m": "11.50 TH",
+    "visible": true,
+    "workers": [
+     {
+      "bar_pct": 100.0,
+      "detail": "OFF-SITE · OK",
+      "hashrate": "6.20 TH",
+      "name": "Remote-S21"
+     },
+     {
+      "bar_pct": 92.9032258064516,
+      "detail": "OFF-SITE · OK",
+      "hashrate": "5.76 TH",
+      "name": "NQaxe"
+     }
+    ]
+   },
+   "cards": [
+    {
+     "color": "#ec4899",
+     "fallback": "",
+     "hashrate": "3.20 TH",
+     "kind": "pool",
+     "miners": [
+      {
+       "active": true,
+       "name": "unMineable-m1"
+      }
+     ],
+     "name": "unMineable",
+     "solo": null,
+     "subtitle": "POOL · payout set in account",
+     "working": {
+      "text": "● 2 OF 3 MINERS WORKING",
+      "tone": "warn"
+     }
+    },
+    {
+     "color": "#f59e0b",
+     "fallback": "",
+     "hashrate": "1.23 TH",
+     "kind": "solo",
+     "miners": [
+      {
+       "active": true,
+       "name": "Umbrel Solo-m1"
+      }
+     ],
+     "name": "Umbrel Solo",
+     "solo": {
+      "best_pct": "0.0138%",
+      "day": "1 in 3,900,000",
+      "historic_best": "20.00G",
+      "month": "1 in 130,000",
+      "network": "145.00T",
+      "session_best": "50.00M"
+     },
+     "subtitle": "BTC SOLO · solo.example:2018",
+     "working": {
+      "text": "● 1 MINER WORKING",
+      "tone": "good"
+     }
+    },
+    {
+     "color": "#22c55e",
+     "fallback": "",
+     "hashrate": "0.00 TH",
+     "kind": "solo",
+     "miners": [
+      {
+       "active": false,
+       "name": "BCH SoloPool-m1"
+      }
+     ],
+     "name": "BCH SoloPool",
+     "solo": {
+      "best_pct": "0.0138%",
+      "day": "1 in 3,900,000",
+      "historic_best": "20.00G",
+      "month": "1 in 130,000",
+      "network": "145.00T",
+      "session_best": "50.00M"
+     },
+     "subtitle": "BTC SOLO",
+     "working": {
+      "text": "● 0 OF 2 MINERS WORKING",
+      "tone": "bad"
+     }
+    },
+    {
+     "color": "#f472b6",
+     "fallback": "FALLBACK 1",
+     "hashrate": "0.50 TH",
+     "kind": "other",
+     "miners": [
+      {
+       "active": true,
+       "name": "<img src=x>:3333-m1"
+      }
+     ],
+     "name": "<img src=x>:3333",
+     "solo": null,
+     "subtitle": "Unrecognized pool",
+     "working": {
+      "text": "● 1 MINER WORKING",
+      "tone": "good"
+     }
+    }
+   ],
+   "dgb": {
+    "best_pct": "0.0138%",
+    "day": "1 in 3,900,000",
+    "hashrate": "0.90 TH",
+    "historic_best": "20.00G",
+    "month": "1 in 130,000",
+    "network": "145.00T",
+    "recovery": "Enabled",
+    "session_best": "50.00M",
+    "working": {
+     "text": "● 1 OF 2 MINERS WORKING",
+     "tone": "warn"
+    }
+   },
+   "show_solo_grid": true,
+   "title": "Mining",
+   "total": "17.79 TH",
+   "updated": "Updated: 2026-12-14 10:00:00"
+  },
+  "updated": "2026-12-14 10:00:00",
+  "version": 1
+ }
+}

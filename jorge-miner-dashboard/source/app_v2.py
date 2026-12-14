@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import copy
 import csv
 import mimetypes
 import os
@@ -19,6 +20,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from discord_alerts import DiscordAlertManager
+from display_view import build_view
 from miner_api import get_system_info, normalized_stats
 from miner_log import DailyLog, parse_line_time
 from office_status import OfficeStatusClient, apply_office_status
@@ -70,7 +72,7 @@ DGB_RECOVERY_INTERVAL = 30
 DGB_RECOVERY_COOLDOWN = 300
 DGB_RECOVERY_LAST_ATTEMPT = {}
 DGB_RECOVERY_COMPLETED = set()
-APP_VERSION = os.environ.get("APP_VERSION", "1.2.43")
+APP_VERSION = os.environ.get("APP_VERSION", "1.2.44")
 BTC_BLOCKS_DB = Path(
     os.environ.get("PUBLIC_POOL_DB_PATH", "/public-pool/public-pool.sqlite")
 )
@@ -1667,9 +1669,34 @@ def record_history(miners):
         for m in miners:
             writer.writerow(history_row(m, now, timestamp))
 
+PERFORMANCE_CACHE = {"key": None, "rows": None}
+PERFORMANCE_CACHE_LOCK = threading.Lock()
+
+
 def get_performance(snapshot=None):
-    miners = load_miners()
-    names = [m["name"] for m in miners]
+    """Hashrate/temperature averages per miner, plus live off-site values.
+
+    The history part reads the whole CSV (~1 s for 9 MB), so it is cached until
+    the file changes; the history is appended about once a minute.
+    """
+    names = [m["name"] for m in load_miners()]
+    try:
+        stat = os.stat(HISTORY_PATH)
+        file_key = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        file_key = None
+    key = (tuple(names), HISTORY_PATH, file_key)
+    with PERFORMANCE_CACHE_LOCK:
+        rows = copy.deepcopy(PERFORMANCE_CACHE["rows"]) if PERFORMANCE_CACHE["key"] == key else None
+    if rows is None:
+        rows = history_performance(names)
+        with PERFORMANCE_CACHE_LOCK:
+            PERFORMANCE_CACHE["key"] = key
+            PERFORMANCE_CACHE["rows"] = copy.deepcopy(rows)
+    return append_offsite_performance(rows, snapshot)
+
+
+def history_performance(names):
     result = {}
 
     for name in names:
@@ -1684,8 +1711,7 @@ def get_performance(snapshot=None):
         }
 
     if not os.path.exists(HISTORY_PATH):
-        performance = list(result.values())
-        return append_offsite_performance(performance, snapshot)
+        return list(result.values())
 
     now = time.time()
     windows = {
@@ -1739,7 +1765,7 @@ def get_performance(snapshot=None):
     except:
         pass
 
-    return append_offsite_performance(list(result.values()), snapshot)
+    return list(result.values())
 
 def append_offsite_performance(performance, snapshot=None):
     """Enrich configured Braiins telemetry identities using remote windows."""
@@ -2722,6 +2748,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            return
+
+        if self.path == "/api/view":
+            # Everything the web page and the TUI show, already decided (display_view.py).
+            snapshot = get_dashboard_snapshot() or empty_dashboard_snapshot()
+            self.send_json(200, build_view(
+                snapshot,
+                get_performance(snapshot),
+                recent_thermal_events(10),
+                datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S"),
+                dgb_recovery_enabled(),
+            ))
             return
 
         if self.path == "/api/diagnostics":

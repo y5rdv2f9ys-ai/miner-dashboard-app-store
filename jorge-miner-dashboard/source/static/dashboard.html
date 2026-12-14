@@ -34,13 +34,8 @@
             <span>State</span><span>Miner</span><span>TH/s</span><span>ASIC</span><span>VR</span><span>MHz</span><span>Thermal</span>
         </div>
     </div>
-    <div class="legend">
-        <div class="legend-item"><div class="dot green"></div><div>STABLE</div></div>
-        <div class="legend-item"><div class="dot yellow"></div><div>HOLDING</div></div>
-        <div class="legend-item"><div class="dot orange"></div><div>COOLING</div></div>
-        <div class="legend-item"><div class="dot red"></div><div>MAX COOLING</div></div>
-    </div>
-    <div class="fleet-note">TH/s is live. The small line is the 24h average; the color compares live with the last hour.</div>
+    <div class="legend" id="fleetLegend"></div>
+    <div class="fleet-note" id="fleetNote"></div>
 </section>
 
 <section class="page health-page">
@@ -51,9 +46,7 @@
     <div class="footer" id="healthUpdated">Loading...</div>
 
     <div class="health-card health-status" id="healthStatus">
-        <div id="thermalMgmtStatus">Thermal Management --</div>
-        <div id="minerLoggingStatus">Miner Logging --</div>
-        <div id="officeFeedStatus">Office Pi --</div>
+        <div>Thermal Management --</div>
     </div>
     <div id="thermalStrip" class="thermal-strip health-card">
         <span class="stable">Stable 0</span>

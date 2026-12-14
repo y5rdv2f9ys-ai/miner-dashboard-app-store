@@ -1,17 +1,15 @@
-"""Small GET-only client for the dashboard's cached HTTP API."""
+"""GET-only client for the dashboard's display view (/api/view)."""
 
 from __future__ import annotations
 
 import json
-import time
-from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 
 
 class DashboardAPIError(RuntimeError):
-    """The dashboard snapshot could not be retrieved or decoded."""
+    """The dashboard view could not be retrieved or decoded."""
 
 
 class DashboardAPIClient:
@@ -36,40 +34,9 @@ class DashboardAPIClient:
             raise DashboardAPIError("Dashboard API response must be a JSON object")
         return payload
 
-    def get_miners(self) -> dict:
-        payload = self._get_json("api/miners")
-        miners = payload.get("miners", [])
-        if not isinstance(miners, list):
-            raise DashboardAPIError("Dashboard API miners field must be a list")
-        payload["miners"] = [miner for miner in miners if isinstance(miner, dict)]
-        if not isinstance(payload.get("system_status", {}), dict):
-            payload["system_status"] = {}
-        return payload
-
-    def get_dashboard_data(self) -> dict:
-        """Fetch the dashboard's read-only cached views in parallel."""
-        started = time.monotonic()
-        paths = {
-            "snapshot": "api/miners",
-            "performance_data": "api/performance",
-            "thermal_data": "api/thermal-settings",
-            "pools_data": "api/page3",
-            "events_data": "api/events?limit=100",
-            "diagnostics_data": "api/diagnostics",
-        }
-        with ThreadPoolExecutor(max_workers=len(paths)) as executor:
-            futures = {key: executor.submit(self._get_json, path) for key, path in paths.items()}
-            results = {}
-            for key, future in futures.items():
-                results[key] = future.result()
-        results["api_response_ms"] = (time.monotonic() - started) * 1000
-
-        snapshot = results.pop("snapshot")
-        miners = snapshot.get("miners", [])
-        if not isinstance(miners, list):
-            raise DashboardAPIError("Dashboard API miners field must be a list")
-        snapshot["miners"] = [miner for miner in miners if isinstance(miner, dict)]
-        if not isinstance(snapshot.get("system_status", {}), dict):
-            snapshot["system_status"] = {}
-        snapshot.update(results)
-        return snapshot
+    def get_view(self) -> dict:
+        """The display view: everything the web page shows, already decided."""
+        view = self._get_json("api/view")
+        if not all(isinstance(view.get(key), dict) for key in ("fleet", "health", "mining")):
+            raise DashboardAPIError("Dashboard API returned an unexpected view (is the dashboard 1.2.44 or newer?)")
+        return view

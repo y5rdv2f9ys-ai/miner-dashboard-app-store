@@ -10,13 +10,10 @@ from unittest.mock import Mock, patch
 from textual.widgets import DataTable, Static
 
 import app_v2
+import view_fixtures
 from tui.api_client import DashboardAPIClient, DashboardAPIError
-from tui.app import HelpScreen, MinerDashboardApp
-from tui.screens import (
-    EventsScreen, MinerDetailScreen, MinersScreen, OverviewScreen, PerformanceScreen,
-    PoolsScreen, SystemScreen, ThermalScreen,
-)
-from tui.screens.operations import allocation_bars
+from tui.app import MinerDashboardApp
+from tui.views import FleetScreen, HealthScreen, MiningScreen
 
 
 SNAPSHOT = {
@@ -114,59 +111,44 @@ class Response:
         return self.payload
 
 
+VIEW = view_fixtures.build_fixture()["live"]
+
+
 class APIClientTests(unittest.TestCase):
-    def test_parses_valid_miners_snapshot_with_get(self):
-        opener = Mock(return_value=Response(json.dumps(SNAPSHOT).encode()))
+    def test_reads_the_view_with_one_get(self):
+        opener = Mock(return_value=Response(json.dumps(VIEW).encode()))
         with patch("tui.api_client.urlopen", opener):
-            result = DashboardAPIClient("http://dashboard:5057", timeout=2).get_miners()
-        self.assertEqual(result["miners"][0]["name"], "Bitaxe001")
+            result = DashboardAPIClient("http://dashboard:5057", timeout=2).get_view()
+        self.assertEqual(result["fleet"]["rows"][0]["name"], "NQaxe")
+        self.assertEqual(opener.call_count, 1)
         request = opener.call_args.args[0]
         self.assertEqual(request.get_method(), "GET")
-        self.assertEqual(request.full_url, "http://dashboard:5057/api/miners")
+        self.assertEqual(request.full_url, "http://dashboard:5057/api/view")
 
     def test_connection_failure_is_clean_error(self):
         with patch("tui.api_client.urlopen", side_effect=OSError("connection refused")):
             with self.assertRaisesRegex(DashboardAPIError, "unavailable"):
-                DashboardAPIClient().get_miners()
+                DashboardAPIClient().get_view()
 
-    def test_malformed_and_missing_fields(self):
+    def test_malformed_or_old_dashboard_is_clean_error(self):
         with patch("tui.api_client.urlopen", return_value=Response(b"not-json")):
             with self.assertRaisesRegex(DashboardAPIError, "malformed"):
-                DashboardAPIClient().get_miners()
-        with patch("tui.api_client.urlopen", return_value=Response(b"{}")):
-            self.assertEqual(DashboardAPIClient().get_miners()["miners"], [])
-        with patch("tui.api_client.urlopen", return_value=Response(b'{"miners": "bad"}')):
-            with self.assertRaisesRegex(DashboardAPIError, "must be a list"):
-                DashboardAPIClient().get_miners()
+                DashboardAPIClient().get_view()
+        # An older dashboard without /api/view answers something else.
+        with patch("tui.api_client.urlopen", return_value=Response(b'{"miners": []}')):
+            with self.assertRaisesRegex(DashboardAPIError, "unexpected view"):
+                DashboardAPIClient().get_view()
 
     def test_client_has_no_write_request_methods(self):
         client = DashboardAPIClient()
-        for method in ("post", "patch", "put", "delete", "request"):
+        for method in ("post", "patch", "put", "delete", "request", "get_miners", "get_dashboard_data"):
             self.assertFalse(hasattr(client, method))
 
-    def test_client_source_has_no_direct_miner_endpoint(self):
+    def test_client_source_reads_only_the_view(self):
         source = Path(__file__).with_name("tui").joinpath("api_client.py").read_text()
-        self.assertNotIn("/api/system", source)
-        self.assertNotIn("/data", source)
-
-    def test_all_dashboard_requests_are_get_only(self):
-        def opener(request, timeout):
-            payload = SNAPSHOT if request.full_url.endswith("/api/miners") else {}
-            if request.full_url.endswith("/api/performance"):
-                payload = SNAPSHOT["performance_data"]
-            elif request.full_url.endswith("/api/thermal-settings"):
-                payload = SNAPSHOT["thermal_data"]
-            elif request.full_url.endswith("/api/page3"):
-                payload = SNAPSHOT["pools_data"]
-            elif "/api/events?" in request.full_url:
-                payload = SNAPSHOT["events_data"]
-            elif request.full_url.endswith("/api/diagnostics"):
-                payload = SNAPSHOT["diagnostics_data"]
-            self.assertEqual(request.get_method(), "GET")
-            return Response(json.dumps(payload).encode())
-        with patch("tui.api_client.urlopen", side_effect=opener):
-            result = DashboardAPIClient("http://dashboard:5057").get_dashboard_data()
-        self.assertEqual(result["pools_data"]["total_th"], 21.9)
+        self.assertIn('"api/view"', source)
+        for other in ("/api/system", "/data", "api/miners", "api/performance", "api/page3", "api/events"):
+            self.assertNotIn(other, source)
 
 
 class BackendSummaryTests(unittest.TestCase):
@@ -438,14 +420,17 @@ class BackendSummaryTests(unittest.TestCase):
         self.assertEqual(payload["fleet_summary"]["offsite_total"], 2)
 
     def test_web_and_tui_do_not_define_summary_formulas(self):
+        # Health, alerts and every other display value come from display_view.py.
         root = Path(__file__).parent
         javascript = root.joinpath("static/dashboard.js").read_text()
-        formatting = root.joinpath("tui/formatting.py").read_text()
-        self.assertNotIn("calculateHealth", javascript)
-        self.assertNotIn("def health_percent", formatting)
-        self.assertNotIn("def alert_count", formatting)
-        self.assertIn("data.health", javascript)
-        self.assertIn("data.alert_count", javascript)
+        tui = "".join(path.read_text() for path in root.joinpath("tui").glob("*.py"))
+        for source in (javascript, tui):
+            self.assertNotIn("calculateHealth", source)
+            self.assertNotIn("health_percent", source)
+            self.assertNotIn("alert_count", source)
+            self.assertNotIn("fleet_summary", source)
+        self.assertIn("health.health.text", javascript)
+        self.assertIn('health["health"]', tui)
 
     def test_host_launcher_resolves_compose_service_by_labels(self):
         launcher = Path(__file__).with_name("miners-host").read_text()
@@ -541,257 +526,130 @@ NQaxe | SKIP thermal lock (benchmark:bench_001)
 
 
 class FakeClient:
-    def __init__(self, snapshot=None, error=None):
-        self.snapshot = snapshot or SNAPSHOT
+    def __init__(self, view=None, error=None):
+        self.view = view or VIEW
         self.error = error
         self.calls = 0
 
-    def get_miners(self):
+    def get_view(self):
         self.calls += 1
         if self.error:
             raise self.error
-        return self.snapshot
+        return self.view
+
+
+def make_app(client=None):
+    return MinerDashboardApp(client or FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
+
+
+def cells(table, index):
+    return [" ".join(str(cell).split()) for cell in table.get_row_at(index)]
 
 
 class TUITests(unittest.IsolatedAsyncioTestCase):
-    async def test_overview_renders_expected_summary_and_miners(self):
-        app = MinerDashboardApp(FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
+    async def test_three_pages_like_the_web_with_keys_and_arrows(self):
+        app = make_app()
+        async with app.run_test(size=(140, 40)) as pilot:
             await pilot.pause()
-            self.assertIsInstance(app.screen, OverviewScreen)
-            table = app.screen.query_one("#miner-table", DataTable)
-            self.assertEqual(table.row_count, 4)
-            self.assertIn("7.30 TH/s", str(app.screen.query_one("#total-hash", Static).render()))
-            self.assertIn("2/4", str(app.screen.query_one("#online-count", Static).render()))
-            self.assertIn("Active", str(app.screen.query_one("#online-count", Static).render()))
-            self.assertIn("Off-site", str(app.screen.query_one("#fleet-scope", Static).render()))
-            labels = {str(column.label) for column in table.columns.values()}
-            self.assertEqual(labels, {"State", "Miner", "TH/s", "ASIC", "VR", "MHz", "Thermal", "Pool"})
-
-    async def test_overview_uses_backend_summary_without_recalculation(self):
-        snapshot = dict(SNAPSHOT)
-        snapshot["health"] = 37
-        snapshot["alert_count"] = 9
-        app = MinerDashboardApp(FakeClient(snapshot), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
-            await pilot.pause()
-            self.assertIn("37%", str(app.screen.query_one("#health", Static).render()))
-            self.assertIn("9", str(app.screen.query_one("#alerts", Static).render()))
-
-    async def test_miners_renders_online_and_offline_and_opens_detail(self):
-        app = MinerDashboardApp(FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
-            await pilot.press("2")
-            await pilot.pause()
-            self.assertIsInstance(app.screen, MinersScreen)
-            table = app.screen.query_one(DataTable)
-            self.assertEqual(table.row_count, 4)
-            self.assertEqual({str(key.value) for key in table.rows}, {"Bitaxe001", "BitaxeOffline", "Remote-S21", "Remote-Idle"})
-            offline_row = next(index for index, key in enumerate(table.rows) if str(key.value) == "BitaxeOffline")
-            table.move_cursor(row=offline_row)
-            await pilot.press("enter")
-            await pilot.pause()
-            self.assertIsInstance(app.screen, MinerDetailScreen)
-            self.assertIn("BitaxeOffline", str(app.screen.query_one("#detail-content", Static).render()))
-            await pilot.press("escape")
-            self.assertIsInstance(app.screen, MinersScreen)
-
-    async def test_keyboard_navigation_all_screens_help_and_back(self):
-        app = MinerDashboardApp(FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
-            expected = (PerformanceScreen, ThermalScreen, PoolsScreen, EventsScreen, SystemScreen)
-            for key, screen_type in zip("34567", expected):
+            self.assertIsInstance(app.screen, FleetScreen)
+            for key, screen in (("2", HealthScreen), ("3", MiningScreen), ("1", FleetScreen),
+                                ("right", HealthScreen), ("right", MiningScreen), ("right", MiningScreen),
+                                ("left", HealthScreen)):
                 await pilot.press(key)
                 await pilot.pause()
-                self.assertIsInstance(app.screen, screen_type)
-                self.assertIn("CONNECTED", str(app.screen.query_one("#api-status", Static).render()))
-            await pilot.press("escape")
-            self.assertIsInstance(app.screen, OverviewScreen)
-            await pilot.press("?")
-            await pilot.pause()
-            self.assertIsInstance(app.screen, HelpScreen)
-            await pilot.press("escape")
-            self.assertIsInstance(app.screen, OverviewScreen)
+                self.assertIsInstance(app.screen, screen, key)
+            self.assertIn("● ○", str(app.screen.query_one(".nav-line", Static).content).replace("○ ● ○", "● ○"))
 
-    async def test_jk_navigation_and_selection_survives_refresh(self):
-        client = FakeClient()
-        app = MinerDashboardApp(client, enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
-            await pilot.press("2", "j")
-            table = app.screen.query_one(DataTable)
-            labels = {str(column.label) for column in table.columns.values()}
-            self.assertEqual(labels, {"State", "Miner", "TH/s", "ASIC", "VR", "MHz", "mV", "Reject", "Thermal", "Pool"})
-            self.assertEqual(table.cursor_row, 1)
-            await pilot.press("r")
+    async def test_fleet_page_mirrors_the_web_table(self):
+        app = make_app()
+        async with app.run_test(size=(140, 40)) as pilot:
             await pilot.pause()
-            self.assertGreaterEqual(client.calls, 2)
-            self.assertEqual(table.cursor_row, 1)
-            await pilot.press("k")
-            self.assertEqual(table.cursor_row, 0)
+            table = app.screen.query_one("#fleet-table", DataTable)
+            self.assertEqual([str(column.label) for column in table.columns.values()], VIEW["fleet"]["columns"])
+            self.assertEqual(table.row_count, len(VIEW["fleet"]["rows"]))
+            names = [row["name"] for row in VIEW["fleet"]["rows"]]
+            bitaxe6 = cells(table, names.index("Bitaxe6"))
+            self.assertEqual(bitaxe6[2:], ["0.00 TH/s 24h 1.04", "75.1°", "80.0°", "500", "NOT HASHING"])
+            self.assertIn("Office Pi data 12 min old", cells(table, names.index("Bitaxe8"))[1])
+            summary = str(app.screen.query_one("#fleet-summary", Static).content)
+            self.assertEqual(summary, "Active 6/9 | Health 82% | Alerts 3")
 
-    async def test_narrow_terminal_hides_columns_and_missing_values_are_safe(self):
-        snapshot = dict(SNAPSHOT)
-        snapshot["miners"] = [{"name": "Minimal", "online": True}]
-        app = MinerDashboardApp(FakeClient(snapshot), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(70, 25)) as pilot:
+    async def test_narrow_terminal_hides_vr_and_mhz_like_phones(self):
+        app = make_app()
+        async with app.run_test(size=(78, 30)) as pilot:
+            await pilot.pause()
+            labels = [str(column.label) for column in app.screen.query_one("#fleet-table", DataTable).columns.values()]
+            self.assertEqual(labels, ["State", "Miner", "TH/s", "ASIC", "Thermal"])
+
+    async def test_health_and_mining_pages(self):
+        app = make_app()
+        async with app.run_test(size=(140, 40)) as pilot:
             await pilot.press("2")
             await pilot.pause()
-            table = app.screen.query_one(DataTable)
-            labels = {str(column.label) for column in table.columns.values()}
-            self.assertNotIn("Pool", labels)
-            self.assertNotIn("Reject", labels)
-            self.assertNotIn("mV", labels)
-            self.assertNotIn("VR", labels)
-            self.assertEqual(table.row_count, 1)
-            await pilot.press("enter")
-            self.assertIsInstance(app.screen, MinerDetailScreen)
+            averages = app.screen.query_one("#averages-table", DataTable)
+            self.assertEqual(averages.row_count, len(VIEW["health"]["averages"]))
+            self.assertEqual(app.screen.query_one("#events-table", DataTable).row_count, 3)
+            self.assertTrue(app.screen.query_one("#health-columns").has_class("wide"))
+            self.assertIn("on the web page", str(app.screen.query_one("#health-tools", Static).content))
+            await pilot.press("3")
+            await pilot.pause()
+            cards = list(app.screen.query_one("#mining-cards").children)
+            self.assertEqual(len(cards), len(VIEW["mining"]["cards"]) + 1)      # + DGB
+            self.assertIn("DGB Automatic Recovery Enabled", str(cards[-1].content))
+            self.assertIn("unMineable", str(cards[0].content))
 
-    async def test_api_failure_keeps_ui_usable(self):
-        app = MinerDashboardApp(FakeClient(error=DashboardAPIError("offline")), enable_periodic_refresh=False, threaded_requests=False)
+    async def test_empty_view_and_api_failure_keep_ui_usable(self):
+        app = make_app(FakeClient(view_fixtures.build_fixture()["empty"]))
         async with app.run_test(size=(100, 30)) as pilot:
             await pilot.pause()
-            self.assertIsInstance(app.screen, OverviewScreen)
-            self.assertIn("API ERROR", str(app.screen.query_one("#api-status", Static).render()))
-
-    async def test_operational_screens_render_and_tolerate_missing_fields(self):
-        app = MinerDashboardApp(FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
-            for key, table_id in (("3", "#performance-table"), ("4", "#thermal-table"), ("6", "#events-table")):
+            self.assertEqual(app.screen.query_one("#fleet-table", DataTable).row_count, 0)
+            for key in ("2", "3"):
                 await pilot.press(key)
                 await pilot.pause()
-                with self.subTest(screen=key):
-                    self.assertGreater(app.screen.query_one(table_id, DataTable).row_count, 0)
-            await pilot.press("5")
-            self.assertIn("Braiins", str(app.screen.query_one("#allocation", Static).render()))
-            self.assertIn("OFF-SITE", str(app.screen.query_one("#pool-workers", Static).render()))
-            await pilot.press("7")
-            self.assertIn("APPLICATION", str(app.screen.query_one("#system-application", Static).render()))
-
-        minimal = {"miners": [{}], "system_status": {}, "performance_data": {}, "thermal_data": {},
-                   "pools_data": {}, "events_data": {}}
-        app = MinerDashboardApp(FakeClient(minimal), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(90, 30)) as pilot:
-            for key in "34567":
-                await pilot.press(key)
-                await pilot.pause()
-                self.assertTrue(app.screen.is_mounted)
-
-    async def test_local_braiins_telemetry_keeps_local_scope_without_fake_metrics(self):
-        snapshot = dict(SNAPSHOT)
-        snapshot["miners"] = [{"name": "AvalonQ", "location_scope": "LOCAL",
-                               "telemetry_source": "BRAIINS", "management": "UNMANAGED",
-                               "pool": "Braiins", "online": True, "th": 3.2,
-                               "temp": None, "vr_temp": None, "freq": None, "volt": None, "reject": None}]
-        app = MinerDashboardApp(FakeClient(snapshot), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
-            await pilot.press("2")
-            row = [str(cell) for cell in app.screen.query_one(DataTable).get_row("AvalonQ")]
-            self.assertFalse(any("OFF-SITE" in cell for cell in row))
-            self.assertIn("UNMANAGED", row)
-            self.assertGreaterEqual(row.count("—"), 5)
-
-    async def test_system_storage_omits_removed_benchmark_data(self):
-        app = MinerDashboardApp(FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
-            await pilot.press("7")
-            storage = str(app.screen.query_one("#system-storage", Static).render())
-            self.assertIn("History Data", storage)
-            self.assertIn("Thermal Log", storage)
-            self.assertNotIn("Benchmark", storage)
-
-    async def test_events_use_operational_states_and_detail(self):
-        snapshot = dict(SNAPSHOT)
-        snapshot["events_data"] = {"events": [
-            {"time": "21:42", "state": "MAX COOLING", "miner": "Bitaxe001", "message": "Maximum reduction", "raw_message": "Bitaxe001 | CRITICAL -> lowering"},
-            {"time": "20:17", "state": "OFFLINE", "miner": "Bitaxe002", "message": "Miner unreachable", "raw_message": "Bitaxe002 | ERROR reading stats: timeout"},
-        ]}
-        app = MinerDashboardApp(FakeClient(snapshot), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(90, 30)) as pilot:
-            await pilot.press("6")
-            table = app.screen.query_one("#events-table", DataTable)
-            self.assertEqual({str(column.label) for column in table.columns.values()}, {"Time", "State", "Miner", "Event"})
-            self.assertIn("MAX COOLING", " ".join(str(cell) for cell in table.get_row_at(0)))
-            table.move_cursor(row=1)
+        failing = FakeClient(error=DashboardAPIError("Dashboard API unavailable: down"))
+        app = make_app(failing)
+        async with app.run_test(size=(100, 30)) as pilot:
             await pilot.pause()
-            self.assertIn("ERROR reading stats", str(app.screen.query_one("#event-detail", Static).render()))
+            self.assertIn("API ERROR", str(app.screen.query_one(".api-status", Static).content))
+            await pilot.press("2")
+            await pilot.pause()
+            self.assertIsInstance(app.screen, HealthScreen)
 
+    async def test_refresh_keeps_the_page_and_redraws(self):
+        client = FakeClient()
+        app = make_app(client)
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.press("2")
+            await pilot.press("r")
+            await pilot.pause()
+            await pilot.pause()
+            self.assertGreaterEqual(client.calls, 2)
+            self.assertIsInstance(app.screen, HealthScreen)
+
+    async def test_q_exits(self):
+        app = make_app()
+        async with app.run_test(size=(100, 30)) as pilot:
+            await pilot.press("q")
+            await pilot.pause()
+            self.assertFalse(app.is_running)
+
+    def test_tui_has_no_display_logic_or_extra_screens(self):
+        root = Path(__file__).with_name("tui")
+        self.assertEqual(sorted(path.name for path in root.glob("*.py")),
+                         ["__init__.py", "api_client.py", "app.py", "render.py", "views.py"])
+        source = "".join(path.read_text() for path in root.glob("*.py")).lower()
+        for raw in ("thermal_status", "telemetry_source", "location_scope", "hash_rate_", ":.2f", "health <"):
+            self.assertFalse(raw in source, f"tui uses raw field or formatting {raw!r}")
+        for forbidden in ("cpu usage", "ram usage", "disk usage", "host uptime", "docker"):
+            self.assertFalse(forbidden in source, forbidden)
+
+
+class DiagnosticsTests(unittest.TestCase):
     def test_diagnostics_version_and_timezone_aware_timestamps(self):
         diagnostics = app_v2.application_diagnostics({"updated_epoch": 1786459200, "updated": "ignored"})
         self.assertEqual(diagnostics["version"], app_v2.APP_VERSION)
         self.assertRegex(diagnostics["snapshot_updated"], r"-06:00$")
         self.assertIn("T", diagnostics["snapshot_updated"])
-
-    async def test_remote_performance_is_available_and_thermal_remains_local(self):
-        app = MinerDashboardApp(FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
-            await pilot.press("3")
-            performance = app.screen.query_one("#performance-table", DataTable)
-            self.assertEqual(performance.row_count, 4)
-            self.assertIn("Active 2/4", str(app.screen.query_one("#performance-summary", Static).render()))
-            await pilot.press("4")
-            thermal = app.screen.query_one("#thermal-table", DataTable)
-            self.assertEqual(thermal.row_count, 1)
-
-    async def test_offsite_miners_show_unmanaged_without_fake_telemetry(self):
-        app = MinerDashboardApp(FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
-        # The Location column is shown on wide terminals (>= 145 columns).
-        async with app.run_test(size=(150, 35)) as pilot:
-            await pilot.press("2")
-            table = app.screen.query_one(DataTable)
-            row = [str(cell) for cell in table.get_row("Remote-S21")]
-            self.assertTrue(any("OFF-SITE" in cell for cell in row))
-            self.assertIn("UNMANAGED", row)
-            self.assertGreaterEqual(row.count("—"), 5)
-
-    async def test_local_unmanaged_keeps_telemetry_and_shows_unmanaged_thermal(self):
-        snapshot = dict(SNAPSHOT)
-        snapshot["miners"] = [{
-            "name": "Bitaxe403", "online": True, "th": .82, "temp": 69.2,
-            "vr_temp": 64.8, "freq": 490, "volt": 1120, "reject": .31,
-            "status": "MAX COOLING", "thermal_status": "UNMANAGED",
-            "location_scope": "LOCAL", "management": "UNMANAGED",
-        }]
-        app = MinerDashboardApp(FakeClient(snapshot), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(120, 35)) as pilot:
-            await pilot.press("2")
-            table = app.screen.query_one(DataTable)
-            row = [str(cell) for cell in table.get_row("Bitaxe403")]
-            self.assertIn("UNMANAGED", row)
-            self.assertTrue(any("69.2" in cell for cell in row))
-            self.assertTrue(any("490" in cell for cell in row))
-            self.assertFalse(any("MAX COOLING" in cell for cell in row))
-
-    async def test_narrow_operational_tables_hide_lower_priority_columns(self):
-        app = MinerDashboardApp(FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(90, 30)) as pilot:
-            await pilot.press("3")
-            labels = {str(column.label) for column in app.screen.query_one(DataTable).columns.values()}
-            self.assertNotIn("24h", labels)
-            self.assertNotIn("MHz", labels)
-            await pilot.press("4")
-            labels = {str(column.label) for column in app.screen.query_one(DataTable).columns.values()}
-            self.assertNotIn("Base/Hot/Crit mV", labels)
-
-    def test_pool_allocation_uses_horizontal_bars_only(self):
-        bars = allocation_bars(SNAPSHOT["pools_data"])
-        for label in ("Braiins", "Umbrel Solo", "BCH Solo"):
-            self.assertIn(label, bars)
-        self.assertIn("81.7%", bars)
-        source = Path(__file__).with_name("tui").joinpath("screens", "operations.py").read_text()
-        self.assertNotIn("donut", source.lower())
-        self.assertNotIn("pool_visualization", source)
-
-    def test_system_contains_no_host_monitoring(self):
-        source = Path(__file__).with_name("tui").joinpath("screens", "operations.py").read_text().lower()
-        for forbidden in ("cpu usage", "ram usage", "disk usage", "host uptime", "docker"):
-            self.assertNotIn(forbidden, source)
-
-    async def test_q_exits(self):
-        app = MinerDashboardApp(FakeClient(), enable_periodic_refresh=False, threaded_requests=False)
-        async with app.run_test(size=(100, 30)) as pilot:
-            await pilot.press("q")
-            await pilot.pause()
-            self.assertFalse(app.is_running)
 
 
 if __name__ == "__main__":

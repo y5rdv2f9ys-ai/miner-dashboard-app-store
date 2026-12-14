@@ -1,29 +1,7 @@
-let latestMiners = [];
-let latestThermalCounts = {};
-let latestPerformance = {};
-
-const MINER_DISPLAY_ORDER = [
-    'BitaxeBTC',
-    'BitaxeBCH',
-    'Bitaxe001',
-    'Bitaxe002',
-    'Bitaxe003',
-    'Bitaxe004',
-    'NQaxe',
-    'NOctaxe'
-];
-
-const minerOrderIndex = new Map(
-    MINER_DISPLAY_ORDER.map((name, index) => [name, index])
-);
-
-function sortMiners(miners) {
-    return [...miners].sort((a, b) => {
-        const aIndex = minerOrderIndex.get(a.name) ?? MINER_DISPLAY_ORDER.length;
-        const bIndex = minerOrderIndex.get(b.name) ?? MINER_DISPLAY_ORDER.length;
-        return aIndex - bIndex || a.name.localeCompare(b.name);
-    });
-}
+// The page draws /api/view, built on the server by display_view.py. It makes
+// no display decisions of its own: the terminal app (TUI) draws the same view,
+// so both always show the same values. Only the actions (Discord, log
+// download, DGB switch, Clear History) and the desktop layout live here.
 
 function el(id) {
     return document.getElementById(id);
@@ -35,7 +13,7 @@ function setText(id, value) {
 }
 
 function escapeHtml(value) {
-    return String(value)
+    return String(value ?? '')
         .replaceAll('&', '&amp;')
         .replaceAll('<', '&lt;')
         .replaceAll('>', '&gt;')
@@ -43,340 +21,156 @@ function escapeHtml(value) {
         .replaceAll("'", '&#039;');
 }
 
-function onlineColorClass(online, total) {
-    if (online === total) return 'green-text';
-    if (online === 0) return 'red-text';
-    return 'yellow-text';
+// A view "tone" becomes a CSS class (.tone-good etc. in dashboard.css).
+const TONES = ['good', 'warn', 'alert', 'bad', 'stale', 'muted', 'info'];
+const LEGEND_DOTS = {good: 'green', warn: 'yellow', alert: 'orange', bad: 'red'};
+
+function toneClass(tone) {
+    return TONES.includes(tone) ? `tone-${tone}` : '';
 }
 
-function numeric(value) {
-    const result = Number(value);
-    return value === null || value === undefined || !Number.isFinite(result) ? null : result;
+function toned(cell, tag = 'span') {
+    return `<${tag} class="${toneClass(cell.tone)}">${escapeHtml(cell.text)}</${tag}>`;
 }
 
-function metricValue(value, decimals = 1, suffix = '') {
-    const result = numeric(value);
-    return result === null ? '—' : `${result.toFixed(decimals)}${suffix}`;
-}
+// ------------------------------------------------------------ page 1: Fleet
 
-function alertsColorClass(alerts) {
-    if (alerts >= 5) return 'red-text';
-    if (alerts >= 3) return 'orange-text';
-    if (alerts > 0) return 'yellow-text';
-    return 'green-text';
-}
-
-function healthColorClass(health) {
-    if (health < 70) return 'red-text';
-    if (health < 85) return 'orange-text';
-    if (health < 95) return 'yellow-text';
-    return 'green-text';
-}
-
-function fmtRun(seconds) {
-    seconds = Math.max(0, Math.floor(seconds || 0));
-    const days = Math.floor(seconds / 86400);
-    const hours = Math.floor((seconds % 86400) / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    if (days) return `${days}d ${hours}h`;
-    if (hours) return `${hours}h ${minutes}m`;
-    return `${minutes}m`;
-}
-
-function formatOddsDen(value) {
-    if (!value || value <= 0 || !Number.isFinite(value)) return 'pending';
-    return `1 in ${Math.round(value).toLocaleString()}`;
-}
-
-function formatDifficulty(value) {
-    value = Number(value || 0);
-    if (value >= 1e15) return `${(value / 1e15).toFixed(2)}P`;
-    if (value >= 1e12) return `${(value / 1e12).toFixed(2)}T`;
-    if (value >= 1e9) return `${(value / 1e9).toFixed(2)}G`;
-    if (value >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
-    if (value >= 1e3) return `${(value / 1e3).toFixed(2)}K`;
-    return value ? value.toFixed(0) : '--';
-}
-
-function btc(value) {
-    return `${Number(value || 0).toFixed(8)} BTC`;
-}
-
-function compactBtc(value) {
-    return Number(value || 0).toFixed(8);
-}
-
-function difficultyPct(best, network) {
-    if (!best || !network) return '--';
-    const value = (best / network) * 100;
-    if (value < 0.0001) return `${value.toExponential(2)}%`;
-    return `${value.toFixed(4)}%`;
-}
-
-function renderMinerDashboard(data) {
-    const miners = sortMiners(data.miners || []);
-    const grid = el('minerGrid');
-    grid.innerHTML = `<div class="live-fleet-head" aria-hidden="true">
-        <span>State</span><span>Miner</span><span>TH/s</span><span>ASIC</span><span>VR</span><span>MHz</span><span>Thermal</span>
-    </div>`;
-    let totalTH = 0;
-
-    miners.forEach(miner => {
-        totalTH += numeric(miner.th) || 0;
-        const offsite = miner.location_scope === 'OFF-SITE';
-        const remoteTelemetry = miner.telemetry_source === 'BRAIINS';
-        const management = miner.management || (offsite ? 'UNMANAGED' : 'MANAGED');
-        const office = miner.office || null;
-        const unmanaged = management === 'UNMANAGED' && !office;
-        const thermalStatus = office ? office.thermal_status
-            : (unmanaged ? 'UNMANAGED' : (miner.thermal_status || miner.status || '—'));
-        const hash = metricValue(miner.th, 2);
-        const perf = latestPerformance[miner.name] || {};
-        const trend = trendClass(numeric(miner.th), numeric(perf.th_60m));
-        const avg24 = numeric(perf.th_24h);
-        const inactive = !miner.online;
-        const secondary = office ? office.note : (offsite
-            ? (inactive ? 'Remote · inactive' : 'Remote · active')
-            : '');
-        const asic = office
-            ? `<span class="${office.stale ? 'is-stale' : ''}">${metricValue(office.asic_temp, 1, '°')}</span>`
-            : (remoteTelemetry ? '—' : metricValue(miner.temp, 1, '°'));
-        const row = document.createElement('div');
-        row.className = `live-fleet-row ${offsite ? 'is-offsite' : 'is-local'} ${inactive ? 'is-inactive' : ''} ${unmanaged ? 'is-unmanaged' : ''} ${office ? 'is-office-pi' : ''}`;
-        row.innerHTML = `
-            <div class="fleet-state"><span class="state-dot ${inactive ? 'is-offline' : 'is-online'}" title="${inactive ? 'Inactive' : 'Active'}">●</span></div>
-            <div class="fleet-miner">${escapeHtml(miner.name)}${secondary ? `<small>${escapeHtml(secondary)}</small>` : ''}</div>
-            <div class="fleet-hash"><b class="${office && office.th_stale ? 'is-stale' : trend}">${hash}</b><small> TH/s</small>${avg24 !== null ? `<small class="fleet-avg">24h ${avg24.toFixed(2)}</small>` : ''}</div>
-            <div class="fleet-asic">${asic}</div>
-            <div class="fleet-vr">${office
-                ? `<span class="${office.stale ? 'is-stale' : ''}">${metricValue(office.vr_temp, 1, '°')}</span>`
-                : (remoteTelemetry || miner.vr_temp === -1 ? '—' : metricValue(miner.vr_temp, 1, '°'))}</div>
-            <div class="fleet-mhz">${office
-                ? `<span class="${office.stale ? 'is-stale' : ''}">${metricValue(office.freq, 0)}</span>`
-                : (remoteTelemetry ? '—' : metricValue(miner.freq, 0))}</div>
-            <div class="fleet-thermal ${escapeHtml(thermalStatus.replaceAll(' ', '-'))}">${escapeHtml(thermalStatus)}</div>`;
-        grid.appendChild(row);
-    });
-
-    const health = Number.isFinite(data.health) ? data.health : null;
-    const alerts = Number.isFinite(data.alert_count) ? data.alert_count : null;
-    const summary = data.fleet_summary || {};
-    const active = Number.isFinite(summary.active) ? summary.active : 0;
-    const total = Number.isFinite(summary.total) ? summary.total : miners.length;
-    setText('updated', `Updated: ${data.updated}`);
-    setText('mobileTotal', `${totalTH.toFixed(2)} TH`);
-    el('mobileSummary').innerHTML =
-        `<span class="${onlineColorClass(active, total)}">Active ${active}/${total}</span>` +
-        ` | <span class="${health === null ? '' : healthColorClass(health)}">Health ${health === null ? '--' : health + '%'}</span>` +
-        ` | <span class="${alerts === null ? '' : alertsColorClass(alerts)}">Alerts ${alerts === null ? '--' : alerts}</span>`;
-    setText('fleetBreakdown',
-        `Local ${summary.local_online ?? 0}/${summary.local_total ?? 0} online · ` +
-        `Off-site ${summary.offsite_mining ?? 0}/${summary.offsite_total ?? 0} mining`);
-
-    renderHealth(data, miners);
-}
-
-function trendClass(now, avg60) {
-    if (!(avg60 > 0) || now === null) return '';
-    const ratio = now / avg60;
-    return ratio >= 0.98 ? 'perf-good' : ratio >= 0.94 ? 'perf-warn' : 'perf-low';
-}
-
-function statusDot(ok) {
-    return `<span style="color:${ok ? '#4ade80' : '#ef4444'}">●</span>`;
-}
-
-function renderHealth(data, miners) {
-    const health = Number.isFinite(data.health) ? data.health : null;
-    const total = el('healthTotal');
-    total.textContent = health === null ? '--' : `${health}%`;
-    total.className = `mobile-total ${health === null ? '' : healthColorClass(health)}`;
-    setText('healthUpdated', `Updated: ${data.updated}`);
-    const system = data.system_status || {};
-    el('thermalMgmtStatus').innerHTML = `Thermal Management <span style="color:${system.thermal_management ? '#4ade80' : '#ef4444'}">●</span> ${system.thermal_management ? 'Online' : 'Offline'}`;
-    el('minerLoggingStatus').innerHTML = `Miner Logging <span style="color:${system.miner_logging ? '#4ade80' : '#ef4444'}">●</span> ${system.miner_logging ? 'Online' : 'Offline'}`;
-    const officeRows = miners.filter(miner => miner.office);
-    const officeFresh = officeRows.some(miner => !miner.office.stale);
-    el('officeFeedStatus').innerHTML = officeRows.length
-        ? `Office Pi ${statusDot(officeFresh)} ${officeFresh ? 'Fresh' : 'Stale · using Braiins'}`
-        : 'Office Pi <span class="muted">not used</span>';
-    const counts = {STABLE: 0, HOLDING: 0, COOLING: 0, 'MAX COOLING': 0, ...latestThermalCounts};
-    el('thermalStrip').innerHTML =
-        `<span class="stable">Stable ${counts.STABLE}</span>` +
-        `<span class="holding">Holding ${counts.HOLDING}</span>` +
-        `<span class="cooling">Cooling ${counts.COOLING}</span>` +
-        `<span class="maxcool">Max ${counts['MAX COOLING']}</span>`;
-}
-
-const POOL_COLORS = {
-    'Umbrel Solo': '#f59e0b', 'LetsMine Solo': '#fb923c', 'CKPool Solo': '#fbbf24',
-    'Public Pool': '#facc15', 'NerdMiners Solo': '#fde047', 'BCH SoloPool': '#22c55e',
-    'DGB SHA-256d': '#38bdf8', 'DGB SoloPool': '#38bdf8', 'Braiins': '#7c3aed', 'unMineable': '#ec4899',
-};
-const EXTRA_POOL_COLORS = ['#2dd4bf', '#f472b6', '#a3e635', '#94a3b8'];
-
-function poolColor(name, index) {
-    return POOL_COLORS[name] || EXTRA_POOL_COLORS[index % EXTRA_POOL_COLORS.length];
-}
-
-function poolKindLabel(pool) {
-    if (pool.kind === 'solo') return `${pool.coin || ''} SOLO`.trim();
-    if (pool.kind === 'pool') return pool.coin ? `${pool.coin} POOL` : 'POOL · payout set in account';
-    return pool.coin ? `${pool.coin} · unrecognized pool` : 'Unrecognized pool';
-}
-
-function workingText(active, assigned) {
-    const allWorking = assigned > 0 && active === assigned;
-    const count = allWorking ? `${active}` : `${active} OF ${assigned}`;
-    return `● ${count} ${assigned === 1 ? 'MINER' : 'MINERS'} WORKING`;
-}
-
-function workingClass(active, assigned) {
-    return `solo-working ${active === 0 ? 'red-text' : onlineColorClass(active, assigned)}`;
-}
-
-function poolCard(pool, color) {
-    const miners = (pool.assigned_miners || []).map(m =>
-        `<span class="${m.active ? 'is-active' : 'is-idle'}">${escapeHtml(m.name)}</span>`).join(' · ');
-    const fallback = pool.fallback_count ? `<em class="pool-fallback">FALLBACK ${pool.fallback_count}</em>` : '';
-    const servers = (pool.servers || []).join(', ');
-    let body = '';
-    if (pool.kind === 'solo') {
-        const odds = pool.odds || {};
-        const hasDiff = Number(odds.difficulty) > 0;
-        body = `
-            <div class="diff-focus">
-                <div><small>SESSION BEST</small><b>${pool.session_best > 0 ? formatDifficulty(pool.session_best) : '—'}</b></div>
-                <div><small>HISTORIC BEST</small><b>${pool.historic_best > 0 ? formatDifficulty(pool.historic_best) : '—'}</b></div>
-            </div>
-            <div class="solo-stats">
-                <span>Network <b>${hasDiff ? formatDifficulty(odds.difficulty) : '—'}</b></span>
-                <span>Best / network <b>${hasDiff && pool.historic_best > 0 ? difficultyPct(pool.historic_best, odds.difficulty) : '—'}</b></span>
-                <span>Day <b>${odds.day_den > 0 ? formatOddsDen(odds.day_den) : '—'}</b></span>
-                <span>Month <b>${odds.month_den > 0 ? formatOddsDen(odds.month_den) : '—'}</b></span>
-            </div>`;
-    }
+function fleetRow(row) {
+    const classes = [
+        'live-fleet-row', row.offsite ? 'is-offsite' : 'is-local', row.dim ? 'is-inactive' : '',
+        row.unmanaged ? 'is-unmanaged' : '', row.office ? 'is-office-pi' : '',
+    ].filter(Boolean).join(' ');
     return `
-        <div class="solo-card pool-card ${pool.kind === 'solo' ? 'is-solo' : 'is-pool'}" style="--pool-color: ${color}" data-pool="${escapeHtml(pool.name)}">
-            <div class="solo-head">
-                <div><span class="status-dot"></span><b>${escapeHtml(pool.name)}</b>${fallback}
-                    <small>${escapeHtml(poolKindLabel(pool))}${servers ? ' · ' + escapeHtml(servers) : ''}</small></div>
-                <strong>${Number(pool.hashrate_th || 0).toFixed(2)} TH</strong>
-            </div>
-            <div class="${workingClass(pool.active_count || 0, pool.assigned_count || 0)}">${workingText(pool.active_count || 0, pool.assigned_count || 0)}</div>
-            <div class="pool-miners">${miners}</div>
-            ${body}
+        <div class="${classes}" data-miner="${escapeHtml(row.name)}">
+            <div class="fleet-state"><span class="state-dot ${toneClass(row.state_tone)}" title="${escapeHtml(row.state_label)}">●</span></div>
+            <div class="fleet-miner">${escapeHtml(row.name)}${row.note ? `<small>${escapeHtml(row.note)}</small>` : ''}</div>
+            <div class="fleet-hash">${toned(row.th, 'b')}<small> TH/s</small>${row.avg24 ? `<small class="fleet-avg">${escapeHtml(row.avg24)}</small>` : ''}</div>
+            <div class="fleet-asic">${toned(row.asic)}</div>
+            <div class="fleet-vr">${toned(row.vr)}</div>
+            <div class="fleet-mhz">${toned(row.mhz)}</div>
+            <div class="fleet-thermal ${toneClass(row.thermal.tone)}">${escapeHtml(row.thermal.text)}</div>
         </div>`;
 }
 
-function renderStrategy(data) {
-    // Pools come from what each miner reports (see pool_detection.py), not manual labels.
-    const pools = (data.pools || []).filter(pool => (pool.assigned_count || 0) > 0);
-    const total = pools.reduce((sum, pool) => sum + Number(pool.hashrate_th || 0), 0);
-    const pct = value => total ? (value / total) * 100 : 0;
-    const colors = new Map(pools.map((pool, index) => [pool.name, poolColor(pool.name, index)]));
+function renderFleet(fleet) {
+    setText('updated', fleet.updated);
+    setText('mobileTotal', fleet.total);
+    el('mobileSummary').innerHTML = fleet.summary.map(cell => toned(cell)).join(' | ');
+    setText('fleetBreakdown', fleet.breakdown);
+    const head = `<div class="live-fleet-head" aria-hidden="true">${fleet.columns.map(name => `<span>${escapeHtml(name)}</span>`).join('')}</div>`;
+    el('minerGrid').innerHTML = head + fleet.rows.map(fleetRow).join('');
+    el('fleetLegend').innerHTML = fleet.legend.map(item =>
+        `<div class="legend-item"><div class="dot ${LEGEND_DOTS[item.tone] || ''}"></div><div>${escapeHtml(item.label)}</div></div>`).join('');
+    setText('fleetNote', fleet.note);
+}
 
-    setText('strategyUpdated', `Updated: ${data.updated}`);
-    setText('strategyTotal', `${total.toFixed(2)} TH`);
+// -------------------------------------------------- page 2: Health & Events
 
-    el('allocationBar').innerHTML = pools.map(pool =>
-        `<div class="allocation-segment" title="${escapeHtml(pool.name)}" style="width:${pct(pool.hashrate_th)}%;background:${colors.get(pool.name)}"></div>`
-    ).join('');
-    el('allocationLegend').innerHTML = pools.map(pool =>
-        `<span class="pool-label" style="color:${colors.get(pool.name)}">${escapeHtml(pool.name)} ${pct(pool.hashrate_th).toFixed(1)}%</span>`
-    ).join('');
+function serviceLine(service) {
+    const state = service.ok === null || service.ok === undefined
+        ? `<span class="muted">${escapeHtml(service.text)}</span>`
+        : `<span class="${toneClass(service.ok ? 'good' : 'bad')}">●</span> ${escapeHtml(service.text)}`;
+    return `<div>${escapeHtml(service.label)} ${state}</div>`;
+}
 
-    const cards = pools.filter(pool => pool.name !== 'Braiins' && pool.name !== 'DGB SHA-256d');
-    el('poolCards').innerHTML = cards.map(pool => poolCard(pool, colors.get(pool.name))).join('');
+function renderHealth(health) {
+    const total = el('healthTotal');
+    total.textContent = health.health.text;
+    total.className = `mobile-total ${toneClass(health.health.tone)}`;
+    setText('healthUpdated', health.updated);
+    el('healthStatus').innerHTML = health.services.map(serviceLine).join('');
+    el('thermalStrip').innerHTML = health.thermal_counts.map(cell => toned(cell)).join('');
+    el('eventsList').innerHTML = health.events.length ? health.events.map(event => `
+        <div class="event-row">
+            <span class="event-time">${escapeHtml(event.time)}</span>
+            <b class="event-miner">${escapeHtml(event.miner)}</b>
+            <span class="event-state ${toneClass(event.state.tone)}">${escapeHtml(event.state.text)}</span>
+            <span class="event-message">${escapeHtml(event.message)}</span>
+        </div>`).join('') : `<div class="muted">${escapeHtml(health.events_empty)}</div>`;
+    setText('perfUpdated', health.averages_updated);
+    el('perfRows').innerHTML = health.averages.map(row => `
+        <tr>
+            <td>${escapeHtml(row.name)}</td>
+            <td>${toned(row.now, 'b')}</td>
+            <td>${escapeHtml(row.th_60m)}</td><td>${escapeHtml(row.th_12h)}</td><td>${escapeHtml(row.th_24h)}</td>
+        </tr>`).join('');
+}
+
+// ---------------------------------------------------------- page 3: Mining
+
+function soloStats(solo) {
+    return `
+        <div class="diff-focus">
+            <div><small>SESSION BEST</small><b>${escapeHtml(solo.session_best)}</b></div>
+            <div><small>HISTORIC BEST</small><b>${escapeHtml(solo.historic_best)}</b></div>
+        </div>
+        <div class="solo-stats">
+            <span>Network <b>${escapeHtml(solo.network)}</b></span>
+            <span>Best / network <b>${escapeHtml(solo.best_pct)}</b></span>
+            <span>Day <b>${escapeHtml(solo.day)}</b></span>
+            <span>Month <b>${escapeHtml(solo.month)}</b></span>
+        </div>`;
+}
+
+function poolCard(card) {
+    const miners = card.miners.map(miner =>
+        `<span class="${miner.active ? 'is-active' : 'is-idle'}">${escapeHtml(miner.name)}</span>`).join(' · ');
+    return `
+        <div class="solo-card pool-card is-${card.kind === 'solo' ? 'solo' : 'pool'}" style="--pool-color: ${escapeHtml(card.color)}" data-pool="${escapeHtml(card.name)}">
+            <div class="solo-head">
+                <div><span class="status-dot"></span><b>${escapeHtml(card.name)}</b>${card.fallback ? `<em class="pool-fallback">${escapeHtml(card.fallback)}</em>` : ''}
+                    <small>${escapeHtml(card.subtitle)}</small></div>
+                <strong>${escapeHtml(card.hashrate)}</strong>
+            </div>
+            <div class="solo-working ${toneClass(card.working.tone)}">${escapeHtml(card.working.text)}</div>
+            <div class="pool-miners">${miners}</div>
+            ${card.solo ? soloStats(card.solo) : ''}
+        </div>`;
+}
+
+function renderMining(mining) {
+    setText('strategyUpdated', mining.updated);
+    setText('strategyTotal', mining.total);
+    el('allocationBar').innerHTML = mining.allocation.map(item =>
+        `<div class="allocation-segment" title="${escapeHtml(item.name)}" style="width:${item.pct}%;background:${escapeHtml(item.color)}"></div>`).join('');
+    el('allocationLegend').innerHTML = mining.allocation.map(item =>
+        `<span class="pool-label" style="color:${escapeHtml(item.color)}">${escapeHtml(item.label)}</span>`).join('');
+    el('poolCards').innerHTML = mining.cards.map(poolCard).join('');
 
     // DGB keeps its fixed card because of the Automatic Recovery switch.
-    const dgb = pools.find(pool => pool.name === 'DGB SHA-256d');
+    const dgb = mining.dgb;
     el('dgbCard').hidden = !dgb;
     if (dgb) {
-        const odds = dgb.odds || {};
-        setText('dgbSoloHash', `${Number(dgb.hashrate_th || 0).toFixed(2)} TH`);
+        setText('dgbSoloHash', dgb.hashrate);
         const status = el('dgbSoloMiners');
-        status.className = workingClass(dgb.active_count || 0, dgb.assigned_count || 0);
-        status.textContent = workingText(dgb.active_count || 0, dgb.assigned_count || 0);
-        setText('dgbSessionBest', dgb.session_best > 0 ? formatDifficulty(dgb.session_best) : '—');
-        setText('dgbHistoricBest', dgb.historic_best > 0 ? formatDifficulty(dgb.historic_best) : '—');
-        setText('dgbNetworkDiff', odds.difficulty > 0 ? formatDifficulty(odds.difficulty) : '—');
-        setText('dgbBestPct', dgb.historic_best > 0 && odds.difficulty > 0 ? difficultyPct(dgb.historic_best, odds.difficulty) : '—');
-        setText('dgbSoloDay', odds.day_den > 0 ? formatOddsDen(odds.day_den) : '—');
-        setText('dgbSoloMonth', odds.month_den > 0 ? formatOddsDen(odds.month_den) : '—');
+        status.className = `solo-working ${toneClass(dgb.working.tone)}`;
+        status.textContent = dgb.working.text;
+        setText('dgbSessionBest', dgb.session_best);
+        setText('dgbHistoricBest', dgb.historic_best);
+        setText('dgbNetworkDiff', dgb.network);
+        setText('dgbBestPct', dgb.best_pct);
+        setText('dgbSoloDay', dgb.day);
+        setText('dgbSoloMonth', dgb.month);
     }
-    document.querySelector('.solo-grid').hidden = !cards.length && !dgb;
+    document.querySelector('.solo-grid').hidden = !mining.show_solo_grid;
 
-    const braiinsPool = pools.find(pool => pool.name === 'Braiins');
-    const braiins = data.braiins || {};
-    // Fleet workers show device-reported TH; pool-only workers keep the pool's 5m value.
-    const workerTH = worker => Number(worker.th_device ?? worker.hash_rate_5m_th ?? 0);
-    const workers = (data.braiins_workers || []).filter(
-        worker => workerTH(worker) > 0 || worker.hash_rate_5m_th > 0 || worker.hash_rate_60m_th > 0
-    ).sort((a, b) => workerTH(b) - workerTH(a));
-    document.querySelector('.braiins-panel').hidden = !braiinsPool && !workers.length;
-    setText('braiinsHash', `${Number(braiinsPool?.hashrate_th || 0).toFixed(2)} TH`);
-    setText('braiins60m', `${Number(braiins.hash_rate_60m_th || 0).toFixed(2)} TH`);
-    const maxWorkerTH = Math.max(...workers.map(workerTH), 1);
-    el('braiinsWorkerList').innerHTML = workers.length ? workers.map(worker => `
+    const braiins = mining.braiins;
+    document.querySelector('.braiins-panel').hidden = !braiins.visible;
+    setText('braiinsHash', braiins.hashrate);
+    setText('braiins60m', braiins.pool_60m);
+    el('braiinsWorkerList').innerHTML = braiins.workers.length ? braiins.workers.map(worker => `
         <div class="braiins-worker">
             <span>${escapeHtml(worker.name)}</span>
-            <div><i style="width:${Math.max(3, (workerTH(worker) / maxWorkerTH) * 100)}%"></i></div>
-            <b>${workerTH(worker).toFixed(2)} TH</b>
-            <small>${escapeHtml(worker.scope)} · ${escapeHtml(String(worker.state || 'unknown').toUpperCase())}</small>
-        </div>`).join('') : 'Braiins API unavailable or no workers';
+            <div><i style="width:${worker.bar_pct}%"></i></div>
+            <b>${escapeHtml(worker.hashrate)}</b>
+            <small>${escapeHtml(worker.detail)}</small>
+        </div>`).join('') : escapeHtml(braiins.empty);
 }
 
-function fmt(value, decimals, suffix) {
-    if (value === null || value === undefined) return '—';
-    return value.toFixed(decimals) + suffix;
-}
-
-async function loadPerformance() {
-    const response = await fetch('/api/performance');
-    if (!response.ok) throw new Error(`Performance API returned ${response.status}`);
-    const data = await response.json();
-    latestPerformance = Object.fromEntries((data.performance || []).map(perf => [perf.name, perf]));
-    return data;
-}
-
-function renderPerformance(data) {
-    const rows = el('perfRows');
-    rows.innerHTML = '';
-    const nowMap = Object.fromEntries(latestMiners.map(miner => [miner.name, miner]));
-    sortMiners(data.performance || []).forEach(perf => {
-        const now = nowMap[perf.name] || {};
-        const office = now.office || null;
-        const nowTH = numeric(perf.th_now) ?? numeric(now.th);
-        const row = document.createElement('tr');
-        row.innerHTML = `
-            <td>${escapeHtml(perf.name)}</td>
-            <td class="${trendClass(nowTH, numeric(perf.th_60m))}"><b class="${office && office.th_stale ? 'is-stale' : ''}">${metricValue(nowTH, 2)}</b></td>
-            <td>${fmt(perf.th_60m, 2, '')}</td><td>${fmt(perf.th_12h, 2, '')}</td>
-            <td>${fmt(perf.th_24h, 2, '')}</td>`;
-        rows.appendChild(row);
-    });
-    setText('perfUpdated', `TH/s · ${data.updated}`);
-}
-
-const EVENT_CLASS = {STABLE: 'stable', COOLING: 'cooling', 'MAX COOLING': 'maxcool', OFFLINE: 'offline', RECOVERED: 'stable'};
-
-async function loadEvents() {
-    const list = el('eventsList');
-    try {
-        const response = await fetch('/api/events?limit=10', {cache: 'no-store'});
-        if (!response.ok) throw new Error();
-        const events = (await response.json()).events || [];
-        list.innerHTML = events.length ? events.map(event => `
-            <div class="event-row">
-                <span class="event-time">${escapeHtml(event.time)}</span>
-                <b class="event-miner">${escapeHtml(event.miner)}</b>
-                <span class="event-state ${EVENT_CLASS[event.state] || ''}">${escapeHtml(event.state)}</span>
-                <span class="event-message">${escapeHtml(event.message)}</span>
-            </div>`).join('') : '<div class="muted">No thermal events in the recent log.</div>';
-    } catch (error) {
-        list.textContent = 'Events unavailable';
-    }
+function renderView(view) {
+    renderFleet(view.fleet);
+    renderHealth(view.health);
+    renderMining(view.mining);
 }
 
 async function resetAllRunsLogs() {
@@ -497,18 +291,9 @@ el('dgbRecoveryEnabled').addEventListener('change', async event => {
 });
 
 async function loadData() {
-    const response = await fetch('/api/miners');
+    const response = await fetch('/api/view', {cache: 'no-store'});
     if (!response.ok) throw new Error(`Dashboard API returned ${response.status}`);
-    const data = await response.json();
-    latestMiners = data.miners || [];
-    latestThermalCounts = data.thermal_counts || {};
-    const performance = await loadPerformance().catch(error => {
-        console.error('Performance refresh failed:', error);
-        return null;
-    });
-    renderMinerDashboard(data);
-    renderStrategy(data);
-    if (performance) renderPerformance(performance);
+    renderView(await response.json());
     scheduleLayoutFit();
 }
 
@@ -633,6 +418,4 @@ loadDgbRecoverySetting();
 loadLogDays();
 loadDiscordStatus();
 setInterval(loadDiscordStatus, 60000);
-loadEvents();
-setInterval(loadEvents, 30000);
 setInterval(() => loadData().catch(error => console.error('Dashboard refresh failed:', error)), 10000);

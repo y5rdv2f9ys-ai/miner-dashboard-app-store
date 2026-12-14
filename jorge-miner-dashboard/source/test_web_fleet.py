@@ -10,15 +10,20 @@ class WebFleetTests(unittest.TestCase):
     def setUp(self):
         self.static = Path(app_v2.APP_DIR) / "static"
 
-    def test_dashboard_uses_backend_fleet_summary_and_null_safe_metrics(self):
+    def test_web_page_draws_only_the_view(self):
+        # Display decisions live in display_view.py (/api/view); the TUI draws the
+        # same view. The page's drawing code must not read raw snapshot fields or
+        # format numbers itself, or the two could drift apart again.
         script = (self.static / "dashboard.js").read_text()
-        self.assertIn("data.fleet_summary", script)
-        self.assertIn("Active ${active}/${total}", script)
-        self.assertIn("Off-site ${summary.offsite_mining", script)
-        self.assertIn("function metricValue", script)
-        self.assertNotIn("miner.temp.toFixed", script)
-        self.assertNotIn("miner.vr_temp.toFixed", script)
-        self.assertIn("'—'", script)
+        drawing = script.split("async function resetAllRunsLogs", 1)[0]
+        self.assertIn("fetch('/api/view'", script)
+        for endpoint in ("/api/miners", "/api/performance", "/api/events"):
+            self.assertNotIn(endpoint, script)
+        for raw in ("telemetry_source", "thermal_status", "fleet_summary", "assigned_count",
+                    "hash_rate_", "perf.", "miner.th", "miner.office", "location_scope",
+                    "toFixed", "Number(", "health <"):
+            self.assertFalse(raw in drawing, f"dashboard.js drawing code uses {raw!r}")
+        self.assertIn("function renderView(view)", drawing)
 
     def test_dashboard_uses_compact_responsive_live_fleet_list(self):
         css = (self.static / "dashboard.css").read_text()
@@ -33,7 +38,7 @@ class WebFleetTests(unittest.TestCase):
         self.assertIn("live-fleet-head", script)
         self.assertIn("fleet-hash", script)
         self.assertNotIn("mobile-card", script)
-        self.assertNotIn("Pool ${", script.split("function renderMinerDashboard", 1)[1].split("function renderStrategy", 1)[0])
+        self.assertNotIn("Pool ${", script.split("function fleetRow", 1)[1].split("function renderFleet", 1)[0])
         self.assertIn("overflow-y: auto", css)
         self.assertRegex(css.split(".live-fleet-list", 1)[1].split("}", 1)[0], r"overflow: (hidden|clip)")
 
@@ -84,25 +89,8 @@ class WebFleetTests(unittest.TestCase):
         self.assertNotIn('id="braiinsBalance"', html)
         self.assertIn('id="braiinsWorkerList"', html)
         self.assertIn("function poolCard(", script)
-        self.assertIn("data.pools", script)
-        self.assertIn("data.braiins_workers", script)
-        self.assertNotIn("braiins.workers || []", script)
-
-    def test_overview_rows_use_authoritative_scope_and_telemetry(self):
-        script = (self.static / "dashboard.js").read_text()
-        overview = script.split("function renderMinerDashboard", 1)[1].split("function renderStrategy", 1)[0]
-        self.assertIn("management === 'UNMANAGED'", overview)
-        self.assertIn("remoteTelemetry ? '—'", overview)
-        self.assertIn("miner.telemetry_source === 'BRAIINS'", overview)
-        self.assertIn("Remote · inactive", overview)
-        self.assertIn("thermal_status", overview)
-        self.assertNotIn("miner.pool", overview)
-        self.assertIn("office ? office.note", overview)
-
-    def test_performance_thermal_counts_are_backend_authoritative(self):
-        script = (self.static / "dashboard.js").read_text()
-        self.assertIn("latestThermalCounts = data.thermal_counts || {}", script)
-        self.assertIn("...latestThermalCounts}", script.split("function renderHealth", 1)[1])
+        self.assertIn("mining.cards.map(poolCard)", script)
+        self.assertIn("braiins.workers", script)
 
     def test_bottom_navigation_never_covers_page_content(self):
         css = (self.static / "dashboard.css").read_text()
@@ -129,7 +117,7 @@ class WebFleetTests(unittest.TestCase):
         self.assertIn("<h1>Fleet</h1>", html)
         self.assertIn("Health &amp; Events", html)
         for element in ('id="eventsList"', 'id="perfRows"', 'id="thermalStrip"', 'id="discordStatus"',
-                        'id="logDaySelect"', 'id="officeFeedStatus"'):
+                        'id="logDaySelect"', 'id="healthStatus"'):
             self.assertIn(element, html.split('class="page health-page"', 1)[1].split("</section>", 1)[0])
 
     def test_performance_strip_wraps_and_solo_columns_are_separated(self):
